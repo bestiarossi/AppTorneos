@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
+  Award,
   CheckCircle2,
   CheckSquare,
   Info,
@@ -21,6 +22,7 @@ import {
   buildDefaultPointsScale,
   generateSubtournamentMatches,
 } from '../utils/customTournamentEngine';
+import { INDIVIDUAL_STATS_CATALOG } from '../utils/playerStatsUtils';
 import { validateGroupStageConfig } from '../utils/tournamentEngine';
 
 const MEETINGS_PRESETS = [
@@ -62,6 +64,7 @@ export default function CreateSubtournamentModal({
 
   const [selectedParticipantIds, setSelectedParticipantIds] = useState([]);
   const [isTeamBased, setIsTeamBased] = useState(false);
+  const [enabledStats, setEnabledStats] = useState([]);
   const [pointsScale, setPointsScale] = useState([]);
 
   const [submitting, setSubmitting] = useState(false);
@@ -92,6 +95,7 @@ export default function CreateSubtournamentModal({
     setKoHomeAndAway(false);
     setSelectedParticipantIds(allIds);
     setIsTeamBased(false);
+    setEnabledStats([]);
     setPointsScale(buildDefaultPointsScale(allIds.length));
     setError('');
     setSubmitting(false);
@@ -163,6 +167,14 @@ export default function CreateSubtournamentModal({
     });
   }
 
+  function toggleStat(statId) {
+    setEnabledStats((prev) =>
+      prev.includes(statId)
+        ? prev.filter((id) => id !== statId)
+        : [...prev, statId]
+    );
+  }
+
   function selectAllParticipants() {
     setSelectedParticipantIds(participants.map((p) => p.id));
   }
@@ -214,6 +226,7 @@ export default function CreateSubtournamentModal({
 
     let config = {
       is_team_based: isTeamBased,
+      enabled_stats: enabledStats,
       ...(isTeamBased ? { selected_participant_ids: selectedParticipantIds } : {}),
       ...(cleanCategory ? { category: cleanCategory } : {}),
     };
@@ -270,6 +283,29 @@ export default function CreateSubtournamentModal({
 
       if (subError) throw subError;
       createdSubId = createdSub.id;
+
+      // Si habilitó estadísticas individuales, inicializamos los participantes elegidos en 0
+      if (enabledStats.length > 0) {
+        const statPayloads = selectedParticipantIds.map((pId) => ({
+          tournament_id: tournamentId,
+          subtournament_id: createdSub.id,
+          participant_id: pId,
+          player_name: participantMap.get(pId)?.name || 'Jugador',
+          team_name: null,
+          goals: 0,
+          assists: 0,
+          yellow_cards: 0,
+          red_cards: 0,
+          clean_sheets: 0,
+        }));
+
+        const { error: statErr } = await supabase
+          .from('subtournament_player_stats')
+          .insert(statPayloads);
+        if (statErr) {
+          console.error('Error inicializando subtournament_player_stats:', statErr);
+        }
+      }
 
       if (!isTeamBased) {
         const entryPayloads = selectedParticipantIds.map((pId) => ({
@@ -366,7 +402,7 @@ export default function CreateSubtournamentModal({
                     Crear Subtorneo — {matchday.name}
                   </h2>
                   <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                    Define nombre, categoría, formato, participantes y modalidad.
+                    Define nombre, categoría, formato, participantes y estadísticas.
                   </p>
                 </div>
               </div>
@@ -429,7 +465,7 @@ export default function CreateSubtournamentModal({
                     maxLength={40}
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    placeholder="Ej: FIFA, Truco, Pádel... (opcional)"
+                    placeholder="Ej: Fútbol, FIFA, Truco, Pádel... (opcional)"
                     className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-base font-medium text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                   />
 
@@ -751,7 +787,46 @@ export default function CreateSubtournamentModal({
                 </div>
               </div>
 
-              {/* 2. Participantes */}
+              {/* 2. Estadísticas individuales */}
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-950/45">
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+                    <Award className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>Estadísticas individuales (opcional)</span>
+                  </span>
+                  {enabledStats.length > 0 && (
+                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
+                      {enabledStats.length} activas
+                    </span>
+                  )}
+                </div>
+                <p className="mb-3 text-[11px] text-slate-500 dark:text-slate-400">
+                  Si activás Goles o Asistencias, tendrás una tabla interna en este subtorneo, podrás repartirlos al cargar cada resultado y se sumarán automáticamente a la tabla general de su categoría.
+                </p>
+
+                <div className="flex flex-wrap gap-2">
+                  {INDIVIDUAL_STATS_CATALOG.map((st) => {
+                    const active = enabledStats.includes(st.id);
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => toggleStat(st.id)}
+                        className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                          active
+                            ? 'border-emerald-500 bg-emerald-600 text-white shadow-2xs dark:border-[#CCFF00] dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:border-[#1E4638] classic:bg-[#1E4638] classic:text-[#FBF5E8]'
+                            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                        }`}
+                      >
+                        <span>{st.emoji}</span>
+                        <span>{st.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 3. Participantes */}
               <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-950/45">
                 <div className="mb-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                   <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
@@ -813,7 +888,7 @@ export default function CreateSubtournamentModal({
                 )}
               </div>
 
-              {/* 3. Modalidad Individual vs Por Equipos */}
+              {/* 4. Modalidad Individual vs Por Equipos */}
               <div>
                 <span className="mb-2 block text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
                   Modalidad de competencia
@@ -857,7 +932,7 @@ export default function CreateSubtournamentModal({
                 </div>
               </div>
 
-              {/* 4. Escala de puntos por puesto */}
+              {/* 5. Escala de puntos por puesto */}
               <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-950/45">
                 <div className="mb-2.5 flex items-center justify-between gap-2">
                   <span className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">

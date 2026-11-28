@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Activity,
+  Award,
   Check,
   Copy,
   Crown,
@@ -9,19 +10,21 @@ import {
   Handshake,
   Image as ImageIcon,
   Medal,
+  Play,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
   Star,
-  Swords,
+  TrendingDown,
   TrendingUp,
   Trophy,
+  Users,
   Utensils,
+  Zap,
 } from 'lucide-react';
 import { resolveParticipantAvatar } from '../utils/avatarUpload';
 import {
   buildTournamentSummaryWhatsAppText,
-  computeQuickH2H,
   computeTournamentSummary,
 } from '../utils/statsEngine';
 import { copyTextToClipboard } from '../utils/whatsappShare';
@@ -29,6 +32,7 @@ import Avatar from './Avatar';
 import ShareCardModal from './ShareCardModal';
 import { useToast } from './ToastProvider';
 import WhatsAppShareButton from './WhatsAppShareButton';
+import WrappedSummaryModal from './WrappedSummaryModal';
 
 const PODIUM_STYLES = {
   1: {
@@ -58,8 +62,9 @@ function AwardCard({
   icon: Icon,
   accentClass,
   badgeText,
-  participant,
+  participant = null,
   secondaryParticipant = null,
+  titleOverride = null,
   headline,
   detail,
   delay = 0,
@@ -69,7 +74,7 @@ function AwardCard({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, delay }}
-      className="rounded-2xl border border-slate-200/80 bg-white/80 p-4 shadow-2xs backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/65"
+      className="rounded-2xl border border-slate-200/80 bg-white/80 p-4 shadow-2xs backdrop-blur-sm dark:border-white/[0.08] dark:bg-[#141923] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]"
     >
       <div className="mb-3 flex items-center justify-between gap-2">
         <span
@@ -81,28 +86,36 @@ function AwardCard({
       </div>
 
       <div className="flex items-start gap-3">
-        <div className="flex shrink-0 items-center -space-x-2">
-          <Avatar
-            name={participant?.name}
-            url={resolveParticipantAvatar(participant)}
-            size="md"
-          />
-          {secondaryParticipant && (
+        {participant ? (
+          <div className="flex shrink-0 items-center -space-x-2">
             <Avatar
-              name={secondaryParticipant?.name}
-              url={resolveParticipantAvatar(secondaryParticipant)}
-              size="sm"
-              className="ring-2 ring-white dark:ring-slate-900"
+              name={participant?.name}
+              url={resolveParticipantAvatar(participant)}
+              size="md"
             />
-          )}
-        </div>
+            {secondaryParticipant && (
+              <Avatar
+                name={secondaryParticipant?.name}
+                url={resolveParticipantAvatar(secondaryParticipant)}
+                size="sm"
+                className="ring-2 ring-white dark:ring-slate-900"
+              />
+            )}
+          </div>
+        ) : (
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+            <Icon className="h-5 w-5" />
+          </div>
+        )}
 
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-black text-slate-900 dark:text-white">
-            {participant?.name}
-            {secondaryParticipant ? ` vs ${secondaryParticipant.name}` : ''}
+          <p className="truncate text-sm font-black text-slate-900 dark:text-white classic:text-[#1E4638]">
+            {titleOverride ||
+              `${participant?.name || ''}${
+                secondaryParticipant ? ` vs ${secondaryParticipant.name}` : ''
+              }`}
           </p>
-          <p className="mt-0.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+          <p className="mt-0.5 text-xs font-bold text-slate-700 dark:text-slate-200 classic:text-[#315E4E]">
             {headline}
           </p>
           {detail && (
@@ -126,39 +139,14 @@ export default function TournamentSummaryTab({
   subEntries = [],
   subEntryMembers = [],
   subMatches = [],
+  subPlayerStats = [],
   currentUserId,
   prodeLeader = null,
 }) {
   const toast = useToast();
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [isShareCardOpen, setIsShareCardOpen] = useState(false);
-  const [h2hPlayerAId, setH2hPlayerAId] = useState('');
-  const [h2hPlayerBId, setH2hPlayerBId] = useState('');
-
-  const participantMap = useMemo(
-    () => new Map(participants.map((p) => [p.id, p])),
-    [participants]
-  );
-
-  useEffect(() => {
-    if (participants.length === 0) {
-      setH2hPlayerAId('');
-      setH2hPlayerBId('');
-      return;
-    }
-
-    if (!h2hPlayerAId || !participantMap.has(h2hPlayerAId)) {
-      const mine = participants.find((p) => p.user_id === currentUserId);
-      setH2hPlayerAId(mine?.id || participants[0].id);
-    }
-
-    if (!h2hPlayerBId || !participantMap.has(h2hPlayerBId)) {
-      const other =
-        participants.find((p) => p.id !== (h2hPlayerAId || participants[0].id)) ||
-        participants[0];
-      setH2hPlayerBId(other.id);
-    }
-  }, [participants, participantMap, currentUserId, h2hPlayerAId, h2hPlayerBId]);
+  const [isWrappedOpen, setIsWrappedOpen] = useState(false);
 
   const summary = useMemo(
     () =>
@@ -172,6 +160,7 @@ export default function TournamentSummaryTab({
         subEntries,
         subEntryMembers,
         subMatches,
+        subPlayerStats,
       }),
     [
       tournament,
@@ -183,34 +172,7 @@ export default function TournamentSummaryTab({
       subEntries,
       subEntryMembers,
       subMatches,
-    ]
-  );
-
-  const quickH2H = useMemo(
-    () =>
-      computeQuickH2H({
-        tournament,
-        participantMap,
-        playerAId: h2hPlayerAId,
-        playerBId: h2hPlayerBId,
-        matches,
-        customMatchdays,
-        subtournaments,
-        subEntries,
-        subEntryMembers,
-        subMatches,
-      }),
-    [
-      tournament,
-      participantMap,
-      h2hPlayerAId,
-      h2hPlayerBId,
-      matches,
-      customMatchdays,
-      subtournaments,
-      subEntries,
-      subEntryMembers,
-      subMatches,
+      subPlayerStats,
     ]
   );
 
@@ -256,14 +218,20 @@ export default function TournamentSummaryTab({
       summary.goalMachine ||
       summary.sieveDefense ||
       summary.unbeatenStreak ||
-      summary.rollerCoaster
+      summary.rollerCoaster ||
+      summary.categoryGoalMachines?.length > 0 ||
+      summary.teamSubRecords?.bestAttackTeam ||
+      summary.teamSubRecords?.mostConcededTeam ||
+      summary.extraAwards?.mostTitles ||
+      summary.extraAwards?.biggestMatch
   );
 
   return (
     <div className="space-y-6">
+      {/* Cabecera + Botón Resumen Animado */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white classic:text-[#1E4638]">
             <Sparkles className="h-4 w-4 text-amber-500" />
             <span>Resumen y Premios del Torneo</span>
           </h2>
@@ -277,8 +245,18 @@ export default function TournamentSummaryTab({
             <motion.button
               whileTap={{ scale: 0.96 }}
               type="button"
+              onClick={() => setIsWrappedOpen(true)}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 px-3.5 py-2 text-xs font-black tracking-wide text-white uppercase shadow-md transition hover:brightness-110 dark:bg-[#CCFF00] dark:bg-none dark:text-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#D46F4D] classic:bg-none classic:text-[#FBF5E8] classic:shadow-[2px_2px_0_#1E4638]"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" />
+              <span>Resumen Animado</span>
+            </motion.button>
+
+            <motion.button
+              whileTap={{ scale: 0.96 }}
+              type="button"
               onClick={() => setIsShareCardOpen(true)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm shadow-indigo-600/20 transition hover:from-indigo-500 hover:to-violet-500"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300"
             >
               <ImageIcon className="h-4 w-4" />
               <span>Placa PNG</span>
@@ -288,10 +266,10 @@ export default function TournamentSummaryTab({
               whileTap={{ scale: 0.96 }}
               type="button"
               onClick={handleCopySummary}
-              className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+              className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
                 copiedSummary
                   ? 'border-emerald-300 bg-emerald-600 text-white shadow-sm'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200'
               }`}
             >
               {copiedSummary ? (
@@ -302,8 +280,7 @@ export default function TournamentSummaryTab({
               ) : (
                 <>
                   <Copy className="h-4 w-4" />
-                  <span className="hidden sm:inline">Copiar resumen</span>
-                  <span className="sm:hidden">Texto</span>
+                  <span className="hidden sm:inline">Copiar</span>
                 </>
               )}
             </motion.button>
@@ -317,6 +294,7 @@ export default function TournamentSummaryTab({
         )}
       </div>
 
+      {/* Podio */}
       {podiumDisplayOrder.length > 0 && (
         <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-3">
           {podiumDisplayOrder.map((item, idx) => {
@@ -378,9 +356,10 @@ export default function TournamentSummaryTab({
         </div>
       )}
 
+      {/* Premios y Récords unificados */}
       {!hasAnyAward ? (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-8 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
-          Todavía no hay suficientes partidos o subtorneos finalizados para repartir los premios (MVP, Paternidad, Cuchara de Madera, etc.).
+          Todavía no hay suficientes partidos o subtorneos finalizados para repartir los premios.
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
@@ -396,43 +375,94 @@ export default function TournamentSummaryTab({
             />
           )}
 
-          {summary.woodenSpoon && (
+          {summary.extraAwards?.mostTitles && (
             <AwardCard
-              icon={Utensils}
-              accentClass="border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300"
-              badgeText="Cuchara de Madera"
-              participant={summary.woodenSpoon.participant}
-              headline={summary.woodenSpoon.headline}
-              detail={summary.woodenSpoon.detail}
-              delay={0.05}
+              icon={Crown}
+              accentClass="border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300"
+              badgeText="Más Subtorneos Ganados"
+              participant={summary.extraAwards.mostTitles.participant}
+              headline={summary.extraAwards.mostTitles.headline}
+              detail={summary.extraAwards.mostTitles.detail}
+              delay={0.04}
             />
           )}
 
-          {summary.biggestDaddy && (
+          {summary.extraAwards?.mostPodiums && (
             <AwardCard
-              icon={Trophy}
-              accentClass="border-violet-200 bg-violet-50 text-violet-800 dark:border-violet-500/35 dark:bg-violet-500/15 dark:text-violet-300"
-              badgeText="Mayor Paternidad"
-              participant={summary.biggestDaddy.parent}
-              secondaryParticipant={summary.biggestDaddy.child}
-              headline={summary.biggestDaddy.headline}
-              detail={summary.biggestDaddy.detail}
+              icon={Medal}
+              accentClass="border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300"
+              badgeText="Más Podios (Top 3)"
+              participant={summary.extraAwards.mostPodiums.participant}
+              headline={summary.extraAwards.mostPodiums.headline}
+              detail={summary.extraAwards.mostPodiums.detail}
+              delay={0.06}
+            />
+          )}
+
+          {summary.extraAwards?.bestAverage && (
+            <AwardCard
+              icon={TrendingUp}
+              accentClass="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300"
+              badgeText="Mejor Promedio"
+              participant={summary.extraAwards.bestAverage.participant}
+              headline={summary.extraAwards.bestAverage.headline}
+              detail={summary.extraAwards.bestAverage.detail}
               delay={0.08}
             />
           )}
 
-          {summary.drawKing && (
+          {summary.extraAwards?.bestMatchday && (
             <AwardCard
-              icon={Handshake}
-              accentClass="border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300"
-              badgeText="El Abonado al Empate"
-              participant={summary.drawKing.participant}
-              headline={summary.drawKing.headline}
-              detail={summary.drawKing.detail}
-              delay={0.11}
+              icon={Award}
+              accentClass="border-orange-200 bg-orange-50 text-orange-800 dark:border-orange-500/35 dark:bg-orange-500/15 dark:text-orange-300"
+              badgeText="Mejor Jornada Individual"
+              participant={summary.extraAwards.bestMatchday.participant}
+              headline={summary.extraAwards.bestMatchday.headline}
+              detail={summary.extraAwards.bestMatchday.detail}
+              delay={0.1}
             />
           )}
 
+          {/* Máquinas de Goles por Categoría (Custom) */}
+          {summary.categoryGoalMachines?.map((gm, idx) => (
+            <AwardCard
+              key={`gm-${gm.category}`}
+              icon={Flame}
+              accentClass="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300"
+              badgeText={`Máquina de Goles · ${gm.category}`}
+              participant={gm.participant}
+              headline={gm.headline}
+              detail={gm.detail}
+              delay={0.12 + idx * 0.02}
+            />
+          ))}
+
+          {/* Récords de Equipos puntuales en Subtorneos (Custom) */}
+          {summary.teamSubRecords?.bestAttackTeam && (
+            <AwardCard
+              icon={Flame}
+              accentClass="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300"
+              badgeText="Récord de Goles (Equipo)"
+              titleOverride={summary.teamSubRecords.bestAttackTeam.teamName}
+              headline={summary.teamSubRecords.bestAttackTeam.headline}
+              detail={summary.teamSubRecords.bestAttackTeam.detail}
+              delay={0.14}
+            />
+          )}
+
+          {summary.teamSubRecords?.mostConcededTeam && (
+            <AwardCard
+              icon={ShieldAlert}
+              accentClass="border-orange-200 bg-orange-50 text-orange-800 dark:border-orange-500/35 dark:bg-orange-500/15 dark:text-orange-300"
+              badgeText="Equipo Más Goleado"
+              titleOverride={summary.teamSubRecords.mostConcededTeam.teamName}
+              headline={summary.teamSubRecords.mostConcededTeam.headline}
+              detail={summary.teamSubRecords.mostConcededTeam.detail}
+              delay={0.16}
+            />
+          )}
+
+          {/* Para torneos estándar (no custom) */}
           {summary.goalMachine && (
             <AwardCard
               icon={Flame}
@@ -453,7 +483,72 @@ export default function TournamentSummaryTab({
               participant={summary.sieveDefense.participant}
               headline={summary.sieveDefense.headline}
               detail={summary.sieveDefense.detail}
-              delay={0.17}
+              delay={0.16}
+            />
+          )}
+
+          {summary.extraAwards?.biggestMatch && (
+            <AwardCard
+              icon={Zap}
+              accentClass="border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300"
+              badgeText="Mayor Goleada Interna"
+              titleOverride={`${summary.extraAwards.biggestMatch.winnerName} ${summary.extraAwards.biggestMatch.winnerScore} - ${summary.extraAwards.biggestMatch.loserScore} ${summary.extraAwards.biggestMatch.loserName}`}
+              headline={`Diferencia de +${summary.extraAwards.biggestMatch.margin}`}
+              detail={`En "${summary.extraAwards.biggestMatch.subName}"${
+                summary.extraAwards.biggestMatch.matchdayName
+                  ? ` (${summary.extraAwards.biggestMatch.matchdayName})`
+                  : ''
+              }`}
+              delay={0.18}
+            />
+          )}
+
+          {summary.extraAwards?.highestScoringMatch && (
+            <AwardCard
+              icon={Star}
+              accentClass="border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300"
+              badgeText="Partido con Más Goles"
+              titleOverride={`${summary.extraAwards.highestScoringMatch.nameA} ${summary.extraAwards.highestScoringMatch.scoreA} - ${summary.extraAwards.highestScoringMatch.scoreB} ${summary.extraAwards.highestScoringMatch.nameB}`}
+              headline={`${summary.extraAwards.highestScoringMatch.total} goles/puntos totales`}
+              detail={`En "${summary.extraAwards.highestScoringMatch.subName}"`}
+              delay={0.2}
+            />
+          )}
+
+          {summary.biggestDaddy && (
+            <AwardCard
+              icon={Trophy}
+              accentClass="border-violet-200 bg-violet-50 text-violet-800 dark:border-violet-500/35 dark:bg-violet-500/15 dark:text-violet-300"
+              badgeText="Mayor Paternidad"
+              participant={summary.biggestDaddy.parent}
+              secondaryParticipant={summary.biggestDaddy.child}
+              headline={summary.biggestDaddy.headline}
+              detail={summary.biggestDaddy.detail}
+              delay={0.22}
+            />
+          )}
+
+          {summary.woodenSpoon && (
+            <AwardCard
+              icon={Utensils}
+              accentClass="border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300"
+              badgeText="Cuchara de Madera"
+              participant={summary.woodenSpoon.participant}
+              headline={summary.woodenSpoon.headline}
+              detail={summary.woodenSpoon.detail}
+              delay={0.24}
+            />
+          )}
+
+          {summary.drawKing && (
+            <AwardCard
+              icon={Handshake}
+              accentClass="border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300"
+              badgeText="El Abonado al Empate"
+              participant={summary.drawKing.participant}
+              headline={summary.drawKing.headline}
+              detail={summary.drawKing.detail}
+              delay={0.26}
             />
           )}
 
@@ -465,7 +560,7 @@ export default function TournamentSummaryTab({
               participant={summary.unbeatenStreak.participant}
               headline={summary.unbeatenStreak.headline}
               detail={summary.unbeatenStreak.detail}
-              delay={0.2}
+              delay={0.28}
             />
           )}
 
@@ -477,146 +572,114 @@ export default function TournamentSummaryTab({
               participant={summary.rollerCoaster.participant}
               headline={summary.rollerCoaster.headline}
               detail={summary.rollerCoaster.detail}
-              delay={0.23}
+              delay={0.3}
             />
           )}
         </div>
       )}
 
-      {participants.length >= 2 && (
-        <div className="rounded-2xl border border-slate-200/80 bg-white/80 p-4 backdrop-blur-sm sm:p-5 dark:border-slate-800 dark:bg-slate-900/65">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2">
-              <Swords className="h-4 w-4 text-amber-500" />
-              <div>
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  Selector rápido Mano a Mano (H2H)
-                </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Compara el historial directo entre dos jugadores del torneo
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={h2hPlayerAId}
-                onChange={(e) => setH2hPlayerAId(e.target.value)}
-                aria-label="Primer jugador para comparar"
-                className="min-h-[44px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base font-bold text-slate-800 focus:border-emerald-500 focus:outline-none sm:flex-none sm:text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-              >
-                {participants.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-
-              <span className="text-xs font-extrabold text-slate-400">VS</span>
-
-              <select
-                value={h2hPlayerBId}
-                onChange={(e) => setH2hPlayerBId(e.target.value)}
-                aria-label="Segundo jugador para comparar"
-                className="min-h-[44px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base font-bold text-slate-800 focus:border-emerald-500 focus:outline-none sm:flex-none sm:text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-              >
-                {participants.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+      {/* Impacto Individual en Equipos por Categoría */}
+      {summary.categoryTeamImpact?.length > 0 && (
+        <div className="space-y-4">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white classic:text-[#1E4638]">
+              <Users className="h-4 w-4 text-emerald-500 dark:text-[#CCFF00] classic:text-[#D46F4D]" />
+              <span>Impacto en Equipos por Categoría</span>
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Probabilidades reales de ganar, empatar o perder según quién te toque en el equipo.
+            </p>
           </div>
 
-          {h2hPlayerAId === h2hPlayerBId ? (
-            <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
-              Selecciona dos participantes distintos para ver el historial.
-            </p>
-          ) : !quickH2H || quickH2H.totalPlayed === 0 ? (
-            <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
-              {participantMap.get(h2hPlayerAId)?.name} y{' '}
-              {participantMap.get(h2hPlayerBId)?.name} todavía no se enfrentaron en partidos completados.
-            </p>
-          ) : (
-            <div className="space-y-3">
-              <div className="grid grid-cols-3 items-center gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 text-center tabular-nums dark:border-slate-800 dark:bg-slate-950/50">
-                <div className="flex flex-col items-center gap-1.5">
-                  <Avatar
-                    name={quickH2H.playerA.name}
-                    url={quickH2H.avatarA}
-                    size="md"
-                    highlight={quickH2H.winsA > quickH2H.winsB}
-                  />
-                  <p className="max-w-full truncate text-xs font-bold text-slate-800 dark:text-slate-200">
-                    {quickH2H.playerA.name}
-                  </p>
-                  <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
-                    {quickH2H.winsA}
-                  </p>
-                </div>
+          <div className="space-y-3">
+            {summary.categoryTeamImpact.map((imp) => (
+              <div
+                key={imp.category}
+                className="rounded-2xl border border-slate-200/80 bg-white/80 p-4 dark:border-white/[0.08] dark:bg-[#141923] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]"
+              >
+                <p className="mb-3 text-xs font-black tracking-wider text-indigo-600 uppercase dark:text-[#CCFF00] classic:text-[#D46F4D]">
+                  Categoría: {imp.category}
+                </p>
 
-                <div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-200/70 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                    <TrendingUp className="h-3 w-3" />
-                    <span>{quickH2H.totalPlayed} cruces</span>
-                  </span>
-                  <p className="mt-2 text-xl font-black text-slate-700 dark:text-slate-200">
-                    {quickH2H.draws}
-                  </p>
-                  <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    Empates
-                  </p>
-                  {quickH2H.hasScores && (
-                    <p className="mt-1 font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                      Goles: {quickH2H.goalsA} - {quickH2H.goalsB}
-                    </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {imp.mostWinner && (
+                    <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-3 dark:border-emerald-500/30 dark:bg-emerald-500/10">
+                      <Avatar
+                        name={imp.mostWinner.participant.name}
+                        url={resolveParticipantAvatar(imp.mostWinner.participant)}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-black tracking-wider text-emerald-700 uppercase dark:text-emerald-300">
+                          <TrendingUp className="h-3 w-3" />
+                          <span>El Talismán</span>
+                        </span>
+                        <p className="mt-1 text-xs leading-snug text-slate-800 dark:text-slate-200">
+                          En <strong>{imp.category}</strong>, si tu equipo tiene a{' '}
+                          <strong>{imp.mostWinner.participant.name}</strong>, tiene un{' '}
+                          <strong className="text-emerald-700 dark:text-[#CCFF00]">
+                            {imp.mostWinner.winPct}%
+                          </strong>{' '}
+                          de posibilidades de <strong>ganar</strong> ({imp.mostWinner.wins}G de{' '}
+                          {imp.mostWinner.pj} PJ).
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {imp.mostLoser && (
+                    <div className="flex items-start gap-2.5 rounded-xl border border-rose-200/80 bg-rose-50/60 p-3 dark:border-rose-500/30 dark:bg-rose-500/10">
+                      <Avatar
+                        name={imp.mostLoser.participant.name}
+                        url={resolveParticipantAvatar(imp.mostLoser.participant)}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-black tracking-wider text-rose-700 uppercase dark:text-rose-300">
+                          <TrendingDown className="h-3 w-3" />
+                          <span>Factor Riesgo</span>
+                        </span>
+                        <p className="mt-1 text-xs leading-snug text-slate-800 dark:text-slate-200">
+                          En <strong>{imp.category}</strong>, si tu equipo tiene a{' '}
+                          <strong>{imp.mostLoser.participant.name}</strong>, tiene un{' '}
+                          <strong className="text-rose-700 dark:text-rose-400">
+                            {imp.mostLoser.lossPct}%
+                          </strong>{' '}
+                          de posibilidades de <strong>perder</strong> ({imp.mostLoser.losses}P de{' '}
+                          {imp.mostLoser.pj} PJ).
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {imp.mostDrawer && (
+                    <div className="flex items-start gap-2.5 rounded-xl border border-sky-200/80 bg-sky-50/60 p-3 dark:border-sky-500/30 dark:bg-sky-500/10">
+                      <Avatar
+                        name={imp.mostDrawer.participant.name}
+                        url={resolveParticipantAvatar(imp.mostDrawer.participant)}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-black tracking-wider text-sky-700 uppercase dark:text-sky-300">
+                          <Handshake className="h-3 w-3" />
+                          <span>Abonado al Empate</span>
+                        </span>
+                        <p className="mt-1 text-xs leading-snug text-slate-800 dark:text-slate-200">
+                          En <strong>{imp.category}</strong>, si tu equipo tiene a{' '}
+                          <strong>{imp.mostDrawer.participant.name}</strong>, tiene un{' '}
+                          <strong className="text-sky-700 dark:text-sky-300">
+                            {imp.mostDrawer.drawPct}%
+                          </strong>{' '}
+                          de posibilidades de <strong>empatar</strong> ({imp.mostDrawer.draws}E de{' '}
+                          {imp.mostDrawer.pj} PJ).
+                        </p>
+                      </div>
+                    </div>
                   )}
                 </div>
-
-                <div className="flex flex-col items-center gap-1.5">
-                  <Avatar
-                    name={quickH2H.playerB.name}
-                    url={quickH2H.avatarB}
-                    size="md"
-                    highlight={quickH2H.winsB > quickH2H.winsA}
-                  />
-                  <p className="max-w-full truncate text-xs font-bold text-slate-800 dark:text-slate-200">
-                    {quickH2H.playerB.name}
-                  </p>
-                  <p className="text-2xl font-black text-sky-600 dark:text-sky-400">
-                    {quickH2H.winsB}
-                  </p>
-                </div>
               </div>
-
-              {quickH2H.recentClashes.length > 0 && (
-                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 dark:divide-slate-800 dark:border-slate-800">
-                  {quickH2H.recentClashes.map((c) => (
-                    <div
-                      key={c.id}
-                      className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs"
-                    >
-                      <span className="text-slate-500 dark:text-slate-400">
-                        {c.label}
-                      </span>
-                      <span className="font-bold text-slate-900 tabular-nums dark:text-slate-100">
-                        {c.hasScores
-                          ? `${quickH2H.playerA.name} ${c.scoreA} - ${c.scoreB} ${quickH2H.playerB.name}`
-                          : c.winnerSide === 'draw'
-                          ? 'Empate'
-                          : `Ganó ${
-                              c.winnerSide === 'A'
-                                ? quickH2H.playerA.name
-                                : quickH2H.playerB.name
-                            }`}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+            ))}
+          </div>
         </div>
       )}
 
@@ -626,6 +689,13 @@ export default function TournamentSummaryTab({
         summary={summary}
         prodeLeader={prodeLeader}
         onClose={() => setIsShareCardOpen(false)}
+      />
+
+      <WrappedSummaryModal
+        isOpen={isWrappedOpen}
+        tournament={tournament}
+        summary={summary}
+        onClose={() => setIsWrappedOpen(false)}
       />
     </div>
   );

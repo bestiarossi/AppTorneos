@@ -29,6 +29,11 @@ import {
   getSubtournamentFormatMeta,
 } from '../utils/customTournamentEngine';
 import {
+  applyMatchPlayerEventsDelta,
+  getEnabledStatsFromConfig,
+  getStatMeta,
+} from '../utils/playerStatsUtils';
+import {
   buildGroupStageProgressionPatches,
   getKnockoutSeriesStatus,
 } from '../utils/tournamentEngine';
@@ -38,6 +43,7 @@ import FinalizeSubtournamentModal from './FinalizeSubtournamentModal';
 import MatchResultModal from './MatchResultModal';
 import TeamManagerPanel from './TeamManagerPanel';
 import TournamentMatchesTab from './TournamentMatchesTab';
+import TournamentScorersTab from './TournamentScorersTab';
 import TournamentStandingsTab from './TournamentStandingsTab';
 import WhatsAppShareButton from './WhatsAppShareButton';
 
@@ -66,6 +72,11 @@ export default function SubtournamentDetailView({
   const canEdit = isAdmin && !isCompleted;
   const isTeamBased = Boolean(subtournament.config?.is_team_based);
   const fallbackChannelRef = useRef(null);
+
+  const enabledStats = useMemo(
+    () => getEnabledStatsFromConfig(subtournament.config),
+    [subtournament.config]
+  );
 
   const [innerTab, setInnerTab] = useState(() => {
     if (isTeamBased && entries.length === 0) return 'teams';
@@ -101,7 +112,6 @@ export default function SubtournamentDetailView({
 
   const [isFinalizeModalOpen, setIsFinalizeModalOpen] = useState(false);
 
-  // Transmisión en vivo autónoma: usa onBroadcastLiveDraw si llega, o transmite directo a Supabase Realtime + DB
   const effectiveBroadcastLiveDraw = useCallback(
     async (liveDrawPayload) => {
       if (typeof onBroadcastLiveDraw === 'function') {
@@ -220,6 +230,60 @@ export default function SubtournamentDetailView({
   const entryMap = useMemo(
     () => new Map(adaptedEntries.map((e) => [e.id, e])),
     [adaptedEntries]
+  );
+
+  const rawEntryMap = useMemo(
+    () => new Map(entries.map((e) => [e.id, e])),
+    [entries]
+  );
+
+  const memberIdsByEntryId = useMemo(() => {
+    const map = new Map();
+    entryMembers.forEach((em) => {
+      if (!map.has(em.entry_id)) map.set(em.entry_id, []);
+      map.get(em.entry_id).push(em.participant_id);
+    });
+    return map;
+  }, [entryMembers]);
+
+  // Jugadores individuales de cada lado para el modal de resultado
+  const getPlayersForEntryId = useCallback(
+    (entryId) => {
+      if (!entryId) return [];
+      const mIds = memberIdsByEntryId.get(entryId) || [];
+      const rawEntry = rawEntryMap.get(entryId);
+      const ids =
+        mIds.length > 0
+          ? mIds
+          : rawEntry?.participant_id
+          ? [rawEntry.participant_id]
+          : [];
+
+      return ids
+        .map((pid) => {
+          const p = participantMap.get(pid);
+          if (!p) return null;
+          return {
+            id: p.id,
+            name: p.name,
+            avatar_url: p.avatar_url || null,
+            profile: p.profile || null,
+            teamName: isTeamBased ? rawEntry?.entry_name || null : null,
+          };
+        })
+        .filter(Boolean);
+    },
+    [memberIdsByEntryId, rawEntryMap, participantMap, isTeamBased]
+  );
+
+  const modalTeamAPlayers = useMemo(
+    () => getPlayersForEntryId(matchModalState.match?.participant_a_id),
+    [getPlayersForEntryId, matchModalState.match?.participant_a_id]
+  );
+
+  const modalTeamBPlayers = useMemo(
+    () => getPlayersForEntryId(matchModalState.match?.participant_b_id),
+    [getPlayersForEntryId, matchModalState.match?.participant_b_id]
   );
 
   const adaptedMatches = useMemo(
@@ -526,9 +590,11 @@ export default function SubtournamentDetailView({
     }
   }
 
-  async function handleSaveMatchResult({ primaryUpdate, siblingUpdate }) {
+  async function handleSaveMatchResult({ primaryUpdate, siblingUpdate, playerEvents }) {
     if (!canEdit || !matchModalState.match) return;
     const target = matchModalState.match;
+    const prevEvents = target.player_events || {};
+    const nextEvents = playerEvents ?? primaryUpdate.player_events ?? {};
 
     const mappedPrimary = {
       score_a: primaryUpdate.score_a,
@@ -536,6 +602,7 @@ export default function SubtournamentDetailView({
       is_draw: primaryUpdate.is_draw,
       winner_entry_id: primaryUpdate.winner_id,
       status: primaryUpdate.status,
+      player_events: nextEvents,
     };
 
     const { error: updateError } = await supabase
@@ -544,6 +611,21 @@ export default function SubtournamentDetailView({
       .eq('id', target.id);
 
     if (updateError) throw updateError;
+
+    // Sincronizar delta de goles/asistencias en subtournament_player_stats
+    if (enabledStats.length > 0) {
+      const playerLookup = new Map();
+      [...modalTeamAPlayers, ...modalTeamBPlayers].forEach((pl) => {
+        playerLookup.set(pl.id, pl);
+      });
+      await applyMatchPlayerEventsDelta({
+        tournamentId: subtournament.tournament_id,
+        subtournamentId: subtournament.id,
+        previousEvents: prevEvents,
+        nextEvents,
+        playerLookup,
+      });
+    }
 
     if (siblingUpdate) {
       const mappedSibling = { ...siblingUpdate.patch };
@@ -575,6 +657,7 @@ export default function SubtournamentDetailView({
 
   async function handleResetMatchResult(targetMatch) {
     if (!canEdit || !targetMatch) return;
+    const prevEvents = targetMatch.player_events || {};
 
     const { error: resetError } = await supabase
       .from('subtournament_matches')
@@ -584,10 +667,21 @@ export default function SubtournamentDetailView({
         winner_entry_id: null,
         is_draw: false,
         status: 'pending',
+        player_events: {},
       })
       .eq('id', targetMatch.id);
 
     if (resetError) throw resetError;
+
+    // Revertir goles/asistencias que había sumado este partido
+    if (enabledStats.length > 0) {
+      await applyMatchPlayerEventsDelta({
+        tournamentId: subtournament.tournament_id,
+        subtournamentId: subtournament.id,
+        previousEvents: prevEvents,
+        nextEvents: {},
+      });
+    }
 
     const { data: latestRows, error: fetchError } = await supabase
       .from('subtournament_matches')
@@ -754,6 +848,11 @@ export default function SubtournamentDetailView({
         ? 'league'
         : 'knockout'
       : subtournament.format;
+
+  const statsTabLabel =
+    enabledStats.length === 1
+      ? getStatMeta(enabledStats[0]).label
+      : 'Estadísticas';
 
   return (
     <div className="space-y-5">
@@ -937,7 +1036,7 @@ export default function SubtournamentDetailView({
                     maxLength={40}
                     value={categoryDraft}
                     onChange={(e) => setCategoryDraft(e.target.value)}
-                    placeholder="Ej: FIFA, Truco, Pádel..."
+                    placeholder="Ej: Fútbol, FIFA, Truco, Pádel..."
                     className="min-h-[44px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-base font-medium text-slate-900 focus:border-indigo-500 focus:outline-none sm:text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                   />
                   <button
@@ -1117,10 +1216,35 @@ export default function SubtournamentDetailView({
               </button>
             </>
           )}
+
+          {(enabledStats.length > 0 || isAdmin) && (
+            <button
+              type="button"
+              onClick={() => setInnerTab('player_stats')}
+              className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 border-b-2 px-4 py-2.5 text-xs font-bold transition sm:text-sm ${
+                innerTab === 'player_stats'
+                  ? 'border-emerald-600 text-emerald-700 dark:border-[#CCFF00] dark:text-[#CCFF00]'
+                  : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400'
+              }`}
+            >
+              <Award className="h-4 w-4" />
+              <span>{statsTabLabel}</span>
+            </button>
+          )}
         </div>
 
         <div className="p-4 sm:p-5">
-          {innerTab === 'teams' && isTeamBased ? (
+          {innerTab === 'player_stats' ? (
+            <TournamentScorersTab
+              tournament={{ id: subtournament.tournament_id, name: tournamentName }}
+              subtournament={subtournament}
+              participants={eligibleParticipants}
+              participantMap={participantMap}
+              isAdmin={isAdmin}
+              currentUserId={currentUserId}
+              onSubtournamentUpdated={onRefreshData}
+            />
+          ) : innerTab === 'teams' && isTeamBased ? (
             <TeamManagerPanel
               scopeName={subtournament.name}
               participants={eligibleParticipants}
@@ -1267,6 +1391,9 @@ export default function SubtournamentDetailView({
         tournamentFormat={matchModalFormat}
         participantMap={entryMap}
         leagueTiebreakerEnabled={Boolean(subtournament.config?.league_tiebreaker)}
+        enabledStats={enabledStats}
+        teamAPlayers={modalTeamAPlayers}
+        teamBPlayers={modalTeamBPlayers}
         onClose={() =>
           setMatchModalState({ isOpen: false, match: null, siblingLeg: null })
         }

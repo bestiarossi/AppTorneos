@@ -43,6 +43,10 @@ import { computeTournamentBadges } from '../utils/badgesEngine';
 import { triggerChampionConfetti } from '../utils/confetti';
 import { computeCustomGeneralStandings } from '../utils/customTournamentEngine';
 import {
+  applyMatchPlayerEventsDelta,
+  getEnabledStatsFromConfig,
+} from '../utils/playerStatsUtils';
+import {
   computeKnockoutSummary,
   computeLastStandingStandings,
   computeLeagueStandings,
@@ -61,6 +65,7 @@ import {
   getTournamentTheme,
 } from '../utils/tournamentThemes';
 import Avatar from './Avatar';
+import CustomIndividualStatsTab from './CustomIndividualStatsTab';
 import CustomMatchdaysTab from './CustomMatchdaysTab';
 import CustomStandingsTab from './CustomStandingsTab';
 import LiveTeamDrawModal from './LiveTeamDrawModal';
@@ -123,6 +128,7 @@ export default function TournamentView({
   const [subEntryMembers, setSubEntryMembers] = useState([]);
   const [subMatches, setSubMatches] = useState([]);
   const [subEliminations, setSubEliminations] = useState([]);
+  const [subPlayerStats, setSubPlayerStats] = useState([]);
   const [potSets, setPotSets] = useState([]);
   const [potAssignments, setPotAssignments] = useState([]);
   const [isPotModalOpen, setIsPotModalOpen] = useState(false);
@@ -133,7 +139,7 @@ export default function TournamentView({
   const [error, setError] = useState('');
 
   const [activeTab, setActiveTab] = useState('standings');
-  const [statsSubTab, setStatsSubTab] = useState('summary');
+  const [statsSubTab, setStatsSubTab] = useState('summary'); // 'summary' | 'individual' | 'stats'
   const [savingTeams, setSavingTeams] = useState(false);
   const [liveDrawState, setLiveDrawState] = useState(null);
   const [spectatorDrawOpen, setSpectatorDrawOpen] = useState(false);
@@ -182,6 +188,9 @@ export default function TournamentView({
 
   const [confirmDeleteTournament, setConfirmDeleteTournament] = useState(false);
   const [deletingTournament, setDeletingTournament] = useState(false);
+
+  const [confirmLeaveTournament, setConfirmLeaveTournament] = useState(false);
+  const [leavingTournament, setLeavingTournament] = useState(false);
 
   const [generatingMatches, setGeneratingMatches] = useState(false);
   const [mutatingElimination, setMutatingElimination] = useState(false);
@@ -248,7 +257,7 @@ export default function TournamentView({
   }, []);
 
   const fetchCustomData = useCallback(async (tData, role) => {
-    const [matchdaysRes, subsRes, potSetsRes] = await Promise.all([
+    const [matchdaysRes, subsRes, potSetsRes, subStatsRes] = await Promise.all([
       supabase
         .from('custom_matchdays')
         .select('*')
@@ -264,6 +273,10 @@ export default function TournamentView({
         .select('*')
         .eq('tournament_id', tData.id)
         .order('created_at', { ascending: true }),
+      supabase
+        .from('subtournament_player_stats')
+        .select('*')
+        .eq('tournament_id', tData.id),
     ]);
 
     if (matchdaysRes.error) throw matchdaysRes.error;
@@ -371,6 +384,7 @@ export default function TournamentView({
     setSubEntryMembers(entryMembers);
     setSubMatches(sMatches);
     setSubEliminations(sEliminations);
+    setSubPlayerStats(subStatsRes?.data || []);
     setPotSets(loadedPotSets);
     setPotAssignments(loadedPotAssignments);
   }, []);
@@ -474,6 +488,7 @@ export default function TournamentView({
         setSubEntryMembers([]);
         setSubMatches([]);
         setSubEliminations([]);
+        setSubPlayerStats([]);
 
         if (tData.config?.is_team_based) {
           await Promise.all([fetchPotsOnly(tData.id), refreshProdeData()]);
@@ -499,6 +514,7 @@ export default function TournamentView({
     setMobileHeaderExpanded(false);
     setSpectatorDrawOpen(false);
     setLiveDrawState(null);
+    setStatsSubTab('summary');
     loadTournamentData();
   }, [loadTournamentData]);
 
@@ -534,7 +550,7 @@ export default function TournamentView({
     );
   }, [profile]);
 
-  // Canal Realtime Broadcast dedicado para el Sorteo en Vivo + auto-sincronización (request_sync)
+  // Canal Realtime Broadcast dedicado para el Sorteo en Vivo
   useEffect(() => {
     if (!supabase || !tournamentId) return;
 
@@ -664,6 +680,14 @@ export default function TournamentView({
   const isTeamBasedTournament =
     tournament?.format !== 'custom' && Boolean(tournament?.config?.is_team_based);
 
+  const tournamentEnabledStats = useMemo(
+    () =>
+      getEnabledStatsFromConfig(tournament?.config, {
+        fallbackAllIfLegacyMode: tournament?.format !== 'custom',
+      }),
+    [tournament?.config, tournament?.format]
+  );
+
   const savedTournamentTeams = useMemo(() => {
     if (!isTeamBasedTournament) return [];
     return Array.isArray(tournament?.config?.teams) ? tournament.config.teams : [];
@@ -683,6 +707,57 @@ export default function TournamentView({
   const participantMap = useMemo(
     () => new Map(enrichedParticipants.map((p) => [p.id, p])),
     [enrichedParticipants]
+  );
+
+  const rosterPlayerMap = useMemo(
+    () => new Map(teamRosterPlayers.map((p) => [p.id, p])),
+    [teamRosterPlayers]
+  );
+
+  const getPlayersForStandardSide = useCallback(
+    (participantId) => {
+      if (!participantId) return [];
+      if (isTeamBasedTournament) {
+        const team = savedTournamentTeams.find((t) => t.id === participantId);
+        if (team && Array.isArray(team.memberIds)) {
+          return team.memberIds
+            .map((mid) => {
+              const p = rosterPlayerMap.get(mid);
+              if (!p) return null;
+              return {
+                id: p.id,
+                name: p.name,
+                avatar_url: p.avatar_url || null,
+                profile: p.profile || null,
+                teamName: team.name,
+              };
+            })
+            .filter(Boolean);
+        }
+      }
+      const p = participantMap.get(participantId);
+      return p
+        ? [
+            {
+              id: p.id,
+              name: p.name,
+              avatar_url: p.avatar_url || null,
+              profile: p.profile || null,
+            },
+          ]
+        : [];
+    },
+    [isTeamBasedTournament, savedTournamentTeams, rosterPlayerMap, participantMap]
+  );
+
+  const modalTeamAPlayers = useMemo(
+    () => getPlayersForStandardSide(matchModalState.match?.participant_a_id),
+    [getPlayersForStandardSide, matchModalState.match?.participant_a_id]
+  );
+
+  const modalTeamBPlayers = useMemo(
+    () => getPlayersForStandardSide(matchModalState.match?.participant_b_id),
+    [getPlayersForStandardSide, matchModalState.match?.participant_b_id]
   );
 
   const memberByUserId = useMemo(
@@ -796,7 +871,6 @@ export default function TournamentView({
   const myLinkedParticipant =
     enrichedParticipants.find((p) => p.user_id === user.id) || null;
 
-  // Transmisión del Sorteo en Vivo: Broadcast instantáneo + persistencia en DB
   const handleBroadcastLiveDraw = useCallback(
     async (liveDrawPayload) => {
       const currentT = tournamentRef.current;
@@ -1096,16 +1170,32 @@ export default function TournamentView({
     }
   }
 
-  async function handleSaveMatchResult({ primaryUpdate, siblingUpdate }) {
+  async function handleSaveMatchResult({ primaryUpdate, siblingUpdate, playerEvents }) {
     if (!isAdmin || !matchModalState.match) return;
     const targetMatch = matchModalState.match;
+    const prevEvents = targetMatch.player_events || {};
+    const nextEvents = playerEvents ?? primaryUpdate.player_events ?? {};
 
     const { error: updateError } = await supabase
       .from('matches')
-      .update(primaryUpdate)
+      .update({ ...primaryUpdate, player_events: nextEvents })
       .eq('id', targetMatch.id);
 
     if (updateError) throw updateError;
+
+    if (tournamentEnabledStats.length > 0) {
+      const playerLookup = new Map();
+      [...modalTeamAPlayers, ...modalTeamBPlayers].forEach((pl) => {
+        playerLookup.set(pl.id, pl);
+      });
+      await applyMatchPlayerEventsDelta({
+        tournamentId: tournament.id,
+        subtournamentId: null,
+        previousEvents: prevEvents,
+        nextEvents,
+        playerLookup,
+      });
+    }
 
     if (siblingUpdate) {
       const { error: sibError } = await supabase
@@ -1124,6 +1214,7 @@ export default function TournamentView({
 
   async function handleResetMatchResult(targetMatch) {
     if (!isAdmin || !targetMatch) return;
+    const prevEvents = targetMatch.player_events || {};
 
     const { error: resetError } = await supabase
       .from('matches')
@@ -1133,10 +1224,20 @@ export default function TournamentView({
         winner_id: null,
         is_draw: false,
         status: 'pending',
+        player_events: {},
       })
       .eq('id', targetMatch.id);
 
     if (resetError) throw resetError;
+
+    if (tournamentEnabledStats.length > 0) {
+      await applyMatchPlayerEventsDelta({
+        tournamentId: tournament.id,
+        subtournamentId: null,
+        previousEvents: prevEvents,
+        nextEvents: {},
+      });
+    }
 
     const latest = await refreshMatchesOnly();
     await syncKnockoutProgression(latest);
@@ -1640,8 +1741,6 @@ export default function TournamentView({
       setConfirmDeleteTournament(false);
     }
   }
-  const [confirmLeaveTournament, setConfirmLeaveTournament] = useState(false);
-  const [leavingTournament, setLeavingTournament] = useState(false);
 
   async function handleLeaveTournament() {
     if (isOwner || !tournament) return;
@@ -1649,7 +1748,6 @@ export default function TournamentView({
     setError('');
 
     try {
-      // Si tenía un jugador vinculado, lo desvinculamos para no borrar sus partidos
       await supabase
         .from('tournament_participants')
         .update({ user_id: null })
@@ -1691,10 +1789,21 @@ export default function TournamentView({
         icon: Users,
       });
     }
-    list.push(
-      { id: 'scorers', label: 'Goleadores', shortLabel: 'Goles', icon: Award },
-      { id: 'stats', label: 'Resumen y Stats', shortLabel: 'Stats', icon: BarChart3 }
-    );
+    // En torneos personalizados, las estadísticas individuales están dentro de Stats -> Individuales
+    if (tournament?.format !== 'custom') {
+      list.push({
+        id: 'scorers',
+        label: 'Individuales',
+        shortLabel: 'Indiv.',
+        icon: Award,
+      });
+    }
+    list.push({
+      id: 'stats',
+      label: 'Estadísticas',
+      shortLabel: 'Stats',
+      icon: BarChart3,
+    });
     return list;
   }, [tournament?.format, isTeamBasedTournament]);
 
@@ -1775,7 +1884,7 @@ export default function TournamentView({
           </motion.button>
         </div>
 
-        {/* Anuncio pulsante EN VIVO para todos los participantes cuando hay un sorteo activo */}
+        {/* Anuncio pulsante EN VIVO */}
         <AnimatePresence>
           {liveDraw?.active && (
             <motion.button
@@ -2470,11 +2579,17 @@ export default function TournamentView({
                       />
                     )}
 
-                    {activeTab === 'scorers' && (
+                    {activeTab === 'scorers' && tournament.format !== 'custom' && (
                       <TournamentScorersTab
                         tournament={tournament}
-                        participants={enrichedParticipants}
-                        participantMap={participantMap}
+                        participants={
+                          isTeamBasedTournament
+                            ? teamRosterPlayers
+                            : enrichedParticipants
+                        }
+                        participantMap={
+                          isTeamBasedTournament ? rosterPlayerMap : participantMap
+                        }
                         isAdmin={isAdmin}
                         currentUserId={user.id}
                         onTournamentUpdated={(updated) => setTournament(updated)}
@@ -2503,7 +2618,8 @@ export default function TournamentView({
 
                     {activeTab === 'stats' && (
                       <div className="space-y-4">
-                        <div className="inline-flex rounded-xl border border-slate-200/80 bg-slate-100/85 p-1 dark:border-white/[0.08] dark:bg-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]">
+                        {/* Sub-tabs de Estadísticas */}
+                        <div className="inline-flex flex-wrap rounded-xl border border-slate-200/80 bg-slate-100/85 p-1 dark:border-white/[0.08] dark:bg-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]">
                           <button
                             type="button"
                             onClick={() => setStatsSubTab('summary')}
@@ -2516,6 +2632,22 @@ export default function TournamentView({
                             <Sparkles className="h-3.5 w-3.5" />
                             <span>Resumen</span>
                           </button>
+
+                          {tournament.format === 'custom' && (
+                            <button
+                              type="button"
+                              onClick={() => setStatsSubTab('individual')}
+                              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-extrabold tracking-wider uppercase transition ${
+                                statsSubTab === 'individual'
+                                  ? 'bg-white text-slate-900 shadow-xs dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#1E4638] classic:text-[#FBF5E8]'
+                                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'
+                              }`}
+                            >
+                              <Award className="h-3.5 w-3.5" />
+                              <span>Individuales</span>
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             onClick={() => setStatsSubTab('stats')}
@@ -2526,7 +2658,11 @@ export default function TournamentView({
                             }`}
                           >
                             <BarChart3 className="h-3.5 w-3.5" />
-                            <span>Estadísticas</span>
+                            <span>
+                              {tournament.format === 'custom'
+                                ? 'Generales'
+                                : 'Estadísticas'}
+                            </span>
                           </button>
                         </div>
 
@@ -2541,6 +2677,17 @@ export default function TournamentView({
                             subEntries={subEntries}
                             subEntryMembers={subEntryMembers}
                             subMatches={subMatches}
+                            subPlayerStats={subPlayerStats}
+                            currentUserId={user.id}
+                          />
+                        ) : statsSubTab === 'individual' &&
+                          tournament.format === 'custom' ? (
+                          <CustomIndividualStatsTab
+                            tournament={tournament}
+                            participants={enrichedParticipants}
+                            matchdays={customMatchdays}
+                            subtournaments={subtournaments}
+                            subPlayerStats={subPlayerStats}
                             currentUserId={user.id}
                           />
                         ) : (
@@ -3009,13 +3156,16 @@ export default function TournamentView({
           </motion.aside>
         </div>
 
-       <MatchResultModal
+        <MatchResultModal
           isOpen={matchModalState.isOpen}
           match={matchModalState.match}
           siblingLeg={matchModalState.siblingLeg}
           tournamentFormat={tournament.format}
           participantMap={participantMap}
           leagueTiebreakerEnabled={Boolean(tournament.config?.league_tiebreaker)}
+          enabledStats={tournamentEnabledStats}
+          teamAPlayers={modalTeamAPlayers}
+          teamBPlayers={modalTeamBPlayers}
           onClose={() =>
             setMatchModalState({ isOpen: false, match: null, siblingLeg: null })
           }

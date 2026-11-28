@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -36,6 +36,42 @@ function formatClock(totalSeconds) {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function sumForIds(mapObj, ids) {
+  return ids.reduce((acc, id) => acc + (Number(mapObj?.[id]) || 0), 0);
+}
+
+function getFullscreenElement() {
+  if (typeof document === 'undefined') return null;
+  return (
+    document.fullscreenElement ||
+    document.webkitFullscreenElement ||
+    document.mozFullScreenElement ||
+    document.msFullscreenElement ||
+    null
+  );
+}
+
+function supportsNativeFullscreen() {
+  if (typeof document === 'undefined') return false;
+  const el = document.documentElement;
+  return Boolean(
+    el &&
+      (el.requestFullscreen ||
+        el.webkitRequestFullscreen ||
+        el.mozRequestFullScreen ||
+        el.msRequestFullscreen)
+  );
+}
+
+function cleanZeroEntries(obj) {
+  const out = {};
+  Object.entries(obj || {}).forEach(([k, v]) => {
+    const n = Number(v) || 0;
+    if (n > 0) out[k] = n;
+  });
+  return out;
+}
+
 export default function MatchResultModal({
   isOpen,
   match,
@@ -43,20 +79,30 @@ export default function MatchResultModal({
   tournamentFormat,
   participantMap,
   leagueTiebreakerEnabled = false,
+  enabledStats = [],
+  teamAPlayers = [],
+  teamBPlayers = [],
   onClose,
   onSave,
   onReset,
 }) {
   const [mode, setMode] = useState('exact');
-  const [scoreAInput, setScoreAInput] = useState('');
-  const [scoreBInput, setScoreBInput] = useState('');
+  const [scoreAInput, setScoreAInput] = useState('0');
+  const [scoreBInput, setScoreBInput] = useState('0');
   const [selectedWinnerOnly, setSelectedWinnerOnly] = useState(null);
   const [tiebreakerWinnerId, setTiebreakerWinnerId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  // Asignación rápida de goles y asistencias: { [participantId]: number }
+  const [goalAllocations, setGoalAllocations] = useState({});
+  const [assistAllocations, setAssistAllocations] = useState({});
+
+  // Picker rápido en modo En Vivo al sumar +1 gol
+  const [liveScorerPrompt, setLiveScorerPrompt] = useState(null);
+
   // Estado del Marcador en Vivo + Cronómetro
-  const [clockType, setClockType] = useState('stopwatch'); // 'stopwatch' | 'countdown'
+  const [clockType, setClockType] = useState('stopwatch');
   const [countdownMinutes, setCountdownMinutes] = useState(10);
   const [customMinutesInput, setCustomMinutesInput] = useState('10');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -64,24 +110,57 @@ export default function MatchResultModal({
   const [liveEvents, setLiveEvents] = useState([]);
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
   const clockIntervalRef = useRef(null);
+  const dialogRef = useRef(null);
+
+  const canUseFullscreen = useMemo(() => supportsNativeFullscreen(), []);
+  const trackGoals = enabledStats.includes('goals');
+  const trackAssists = enabledStats.includes('assists');
+
+  const teamAIds = useMemo(() => teamAPlayers.map((p) => p.id), [teamAPlayers]);
+  const teamBIds = useMemo(() => teamBPlayers.map((p) => p.id), [teamBPlayers]);
 
   useEffect(() => {
     function handleFsChange() {
-      setIsNativeFullscreen(Boolean(document.fullscreenElement));
+      setIsNativeFullscreen(Boolean(getFullscreenElement()));
     }
     document.addEventListener('fullscreenchange', handleFsChange);
-    return () => document.removeEventListener('fullscreenchange', handleFsChange);
+    document.addEventListener('webkitfullscreenchange', handleFsChange);
+    document.addEventListener('mozfullscreenchange', handleFsChange);
+    document.addEventListener('MSFullscreenChange', handleFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFsChange);
+      document.removeEventListener('webkitfullscreenchange', handleFsChange);
+      document.removeEventListener('mozfullscreenchange', handleFsChange);
+      document.removeEventListener('MSFullscreenChange', handleFsChange);
+    };
   }, []);
 
   async function toggleNativeFullscreen() {
     try {
-      if (!document.fullscreenElement) {
-        await document.documentElement.requestFullscreen?.();
+      if (!getFullscreenElement()) {
+        const target = dialogRef.current || document.documentElement;
+        if (target.requestFullscreen) {
+          await target.requestFullscreen();
+        } else if (target.webkitRequestFullscreen) {
+          target.webkitRequestFullscreen();
+        } else if (target.mozRequestFullScreen) {
+          target.mozRequestFullScreen();
+        } else if (target.msRequestFullscreen) {
+          target.msRequestFullscreen();
+        }
       } else {
-        await document.exitFullscreen?.();
+        if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        } else if (document.mozCancelFullScreen) {
+          document.mozCancelFullScreen();
+        } else if (document.msExitFullscreen) {
+          document.msExitFullscreen();
+        }
       }
     } catch {
-      // ignore
+      // Fallback silencioso si el navegador bloquea fullscreen
     }
   }
 
@@ -93,6 +172,11 @@ export default function MatchResultModal({
     setClockRunning(false);
     setElapsedSeconds(0);
     setLiveEvents([]);
+    setLiveScorerPrompt(null);
+
+    const existingEvents = match.player_events || {};
+    setGoalAllocations({ ...(existingEvents.goals || {}) });
+    setAssistAllocations({ ...(existingEvents.assists || {}) });
 
     if (match.status === 'completed') {
       if (match.score_a !== null && match.score_b !== null) {
@@ -105,8 +189,8 @@ export default function MatchResultModal({
         );
       } else {
         setMode('winner_only');
-        setScoreAInput('');
-        setScoreBInput('');
+        setScoreAInput('0');
+        setScoreBInput('0');
         if (match.is_draw && tournamentFormat === 'league') {
           setSelectedWinnerOnly('draw');
           setTiebreakerWinnerId(match.winner_id || null);
@@ -128,9 +212,10 @@ export default function MatchResultModal({
         }
       }
     } else {
+      // Resultado por defecto 0 - 0
       setMode('exact');
-      setScoreAInput('');
-      setScoreBInput('');
+      setScoreAInput('0');
+      setScoreBInput('0');
       setSelectedWinnerOnly(null);
       setTiebreakerWinnerId(null);
     }
@@ -180,12 +265,16 @@ export default function MatchResultModal({
     if (!isOpen) return;
     function handleKeyDown(e) {
       if (e.key === 'Escape' && !saving) {
-        onClose();
+        if (liveScorerPrompt) {
+          setLiveScorerPrompt(null);
+        } else {
+          onClose();
+        }
       }
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, saving, onClose]);
+  }, [isOpen, saving, liveScorerPrompt, onClose]);
 
   const playerA = match ? participantMap.get(match.participant_a_id) : null;
   const playerB = match ? participantMap.get(match.participant_b_id) : null;
@@ -196,23 +285,89 @@ export default function MatchResultModal({
 
   const parsedA =
     scoreAInput.trim() === ''
-      ? mode === 'live'
-        ? 0
-        : null
+      ? 0
       : Number.parseInt(scoreAInput.trim(), 10);
   const parsedB =
     scoreBInput.trim() === ''
-      ? mode === 'live'
-        ? 0
-        : null
+      ? 0
       : Number.parseInt(scoreBInput.trim(), 10);
   const hasValidExactInputs =
-    parsedA !== null &&
-    parsedB !== null &&
     !Number.isNaN(parsedA) &&
     !Number.isNaN(parsedB) &&
     parsedA >= 0 &&
     parsedB >= 0;
+
+  // Auto-asignar goles en partidos individuales (1 solo jugador por lado)
+  useEffect(() => {
+    if (!isOpen || !trackGoals || !hasValidExactInputs) return;
+    if (teamAPlayers.length === 1) {
+      const pid = teamAPlayers[0].id;
+      setGoalAllocations((prev) => {
+        if (Number(prev[pid] || 0) === parsedA) return prev;
+        return { ...prev, [pid]: parsedA };
+      });
+    }
+    if (teamBPlayers.length === 1) {
+      const pid = teamBPlayers[0].id;
+      setGoalAllocations((prev) => {
+        if (Number(prev[pid] || 0) === parsedB) return prev;
+        return { ...prev, [pid]: parsedB };
+      });
+    }
+  }, [isOpen, trackGoals, hasValidExactInputs, parsedA, parsedB, teamAPlayers, teamBPlayers]);
+
+  const assignedGoalsA = sumForIds(goalAllocations, teamAIds);
+  const assignedGoalsB = sumForIds(goalAllocations, teamBIds);
+  const assignedAssistsA = sumForIds(assistAllocations, teamAIds);
+  const assignedAssistsB = sumForIds(assistAllocations, teamBIds);
+
+  function handleToggleGoalPlayer(side, playerId, delta = 1) {
+    const maxGoals = side === 'a' ? parsedA : parsedB;
+    const sideIds = side === 'a' ? teamAIds : teamBIds;
+
+    setGoalAllocations((prev) => {
+      const currentAssigned = sumForIds(prev, sideIds);
+      const currentVal = Number(prev[playerId] || 0);
+
+      if (delta > 0) {
+        if (currentAssigned >= maxGoals) return prev;
+        return { ...prev, [playerId]: currentVal + 1 };
+      }
+      if (currentVal <= 0) return prev;
+      return { ...prev, [playerId]: currentVal - 1 };
+    });
+  }
+
+  function handleToggleAssistPlayer(side, playerId, delta = 1) {
+    const maxAssists = side === 'a' ? parsedA : parsedB;
+    const sideIds = side === 'a' ? teamAIds : teamBIds;
+
+    setAssistAllocations((prev) => {
+      const currentAssigned = sumForIds(prev, sideIds);
+      const currentVal = Number(prev[playerId] || 0);
+
+      if (delta > 0) {
+        if (currentAssigned >= maxAssists) return prev;
+        return { ...prev, [playerId]: currentVal + 1 };
+      }
+      if (currentVal <= 0) return prev;
+      return { ...prev, [playerId]: currentVal - 1 };
+    });
+  }
+
+  function handleClearSideAllocations(side) {
+    const sideIds = side === 'a' ? teamAIds : teamBIds;
+    setGoalAllocations((prev) => {
+      const next = { ...prev };
+      sideIds.forEach((id) => delete next[id]);
+      return next;
+    });
+    setAssistAllocations((prev) => {
+      const next = { ...prev };
+      sideIds.forEach((id) => delete next[id]);
+      return next;
+    });
+  }
 
   const siblingCompletedWithScores =
     Boolean(siblingLeg) &&
@@ -300,21 +455,126 @@ export default function MatchResultModal({
       if (scoreAInput === '') setScoreAInput('0');
     }
 
+    const sidePlayers = side === 'a' ? teamAPlayers : teamBPlayers;
+
     if (delta > 0) {
       playScoreSound();
       const stamp = formatClock(elapsedSeconds);
-      const who = side === 'a' ? playerA?.name || 'Local' : playerB?.name || 'Visitante';
-      setLiveEvents((prev) => [
-        { id: `${Date.now()}-${Math.random()}`, side, who, time: stamp },
-        ...prev.slice(0, 14),
-      ]);
+      const teamLabel =
+        side === 'a' ? playerA?.name || 'Local' : playerB?.name || 'Visitante';
+
+      const eventId = `${Date.now()}-${Math.random()}`;
+
+      // Si hay registro de goles activo y múltiples jugadores en el equipo, preguntamos quién hizo el gol
+      if ((trackGoals || trackAssists) && sidePlayers.length > 1) {
+        setLiveEvents((prev) => [
+          {
+            id: eventId,
+            side,
+            who: teamLabel,
+            scorerId: null,
+            scorerName: null,
+            assistId: null,
+            assistName: null,
+            time: stamp,
+          },
+          ...prev.slice(0, 19),
+        ]);
+        setLiveScorerPrompt({
+          eventId,
+          side,
+          teamLabel,
+          players: sidePlayers,
+          step: trackGoals ? 'scorer' : 'assist',
+          scorerId: null,
+          scorerName: null,
+        });
+      } else {
+        setLiveEvents((prev) => [
+          {
+            id: eventId,
+            side,
+            who: teamLabel,
+            scorerId: sidePlayers.length === 1 ? sidePlayers[0].id : null,
+            scorerName: sidePlayers.length === 1 ? sidePlayers[0].name : null,
+            assistId: null,
+            assistName: null,
+            time: stamp,
+          },
+          ...prev.slice(0, 19),
+        ]);
+      }
     } else if (delta < 0 && currentVal > 0) {
       setLiveEvents((prev) => {
         const idx = prev.findIndex((ev) => ev.side === side);
         if (idx === -1) return prev;
+        const removed = prev[idx];
+        if (removed.scorerId && sidePlayers.length > 1) {
+          setGoalAllocations((gPrev) => ({
+            ...gPrev,
+            [removed.scorerId]: Math.max(0, Number(gPrev[removed.scorerId] || 0) - 1),
+          }));
+        }
+        if (removed.assistId) {
+          setAssistAllocations((aPrev) => ({
+            ...aPrev,
+            [removed.assistId]: Math.max(0, Number(aPrev[removed.assistId] || 0) - 1),
+          }));
+        }
         return [...prev.slice(0, idx), ...prev.slice(idx + 1)];
       });
     }
+  }
+
+  function handleSelectLiveScorer(player) {
+    if (!liveScorerPrompt) return;
+    const { eventId, side, players } = liveScorerPrompt;
+
+    if (player) {
+      setGoalAllocations((prev) => ({
+        ...prev,
+        [player.id]: Number(prev[player.id] || 0) + 1,
+      }));
+      setLiveEvents((prev) =>
+        prev.map((ev) =>
+          ev.id === eventId
+            ? { ...ev, scorerId: player.id, scorerName: player.name }
+            : ev
+        )
+      );
+    }
+
+    if (trackAssists && players.length > 1) {
+      setLiveScorerPrompt({
+        ...liveScorerPrompt,
+        step: 'assist',
+        scorerId: player?.id || null,
+        scorerName: player?.name || null,
+      });
+    } else {
+      setLiveScorerPrompt(null);
+    }
+  }
+
+  function handleSelectLiveAssist(player) {
+    if (!liveScorerPrompt) return;
+    const { eventId } = liveScorerPrompt;
+
+    if (player) {
+      setAssistAllocations((prev) => ({
+        ...prev,
+        [player.id]: Number(prev[player.id] || 0) + 1,
+      }));
+      setLiveEvents((prev) =>
+        prev.map((ev) =>
+          ev.id === eventId
+            ? { ...ev, assistId: player.id, assistName: player.name }
+            : ev
+        )
+      );
+    }
+
+    setLiveScorerPrompt(null);
   }
 
   function handleSwitchToLive() {
@@ -349,8 +609,9 @@ export default function MatchResultModal({
     clockType === 'countdown' && elapsedSeconds >= totalCountdownSecs;
 
   function handleSafeClose() {
-    if (document.fullscreenElement) {
+    if (getFullscreenElement()) {
       document.exitFullscreen?.().catch(() => {});
+      document.webkitExitFullscreen?.();
     }
     onClose();
   }
@@ -375,6 +636,11 @@ export default function MatchResultModal({
         return;
       }
 
+      const playerEvents = {
+        ...(trackGoals ? { goals: cleanZeroEntries(goalAllocations) } : {}),
+        ...(trackAssists ? { assists: cleanZeroEntries(assistAllocations) } : {}),
+      };
+
       let primaryUpdate = null;
       let siblingUpdate = null;
 
@@ -392,6 +658,7 @@ export default function MatchResultModal({
             ? match.participant_a_id
             : match.participant_b_id,
           status: 'completed',
+          player_events: playerEvents,
         };
       } else if (!isTwoLegKnockout) {
         const isDraw = parsedA === parsedB;
@@ -405,6 +672,7 @@ export default function MatchResultModal({
             ? match.participant_a_id
             : match.participant_b_id,
           status: 'completed',
+          player_events: playerEvents,
         };
       } else {
         const currentLegDraw = parsedA === parsedB;
@@ -421,6 +689,7 @@ export default function MatchResultModal({
             is_draw: currentLegDraw,
             winner_id: needsTiebreaker ? tiebreakerWinnerId : naturalWinner,
             status: 'completed',
+            player_events: playerEvents,
           };
         } else {
           primaryUpdate = {
@@ -429,6 +698,7 @@ export default function MatchResultModal({
             is_draw: currentLegDraw,
             winner_id: naturalWinner,
             status: 'completed',
+            player_events: playerEvents,
           };
 
           if (siblingLeg?.status === 'completed') {
@@ -460,7 +730,7 @@ export default function MatchResultModal({
       setSaving(true);
       setClockRunning(false);
       try {
-        await onSave({ primaryUpdate, siblingUpdate });
+        await onSave({ primaryUpdate, siblingUpdate, playerEvents });
         handleSafeClose();
       } catch (err) {
         setError(err?.message || 'No se pudo guardar el resultado.');
@@ -499,6 +769,7 @@ export default function MatchResultModal({
             : null
           : selectedWinnerOnly,
         status: 'completed',
+        player_events: {},
       };
     } else if (!isTwoLegKnockout) {
       primaryUpdate = {
@@ -507,6 +778,7 @@ export default function MatchResultModal({
         is_draw: false,
         winner_id: selectedWinnerOnly,
         status: 'completed',
+        player_events: {},
       };
     } else if (match.leg === 2) {
       primaryUpdate = {
@@ -515,6 +787,7 @@ export default function MatchResultModal({
         is_draw: Boolean(needsTiebreaker),
         winner_id: needsTiebreaker ? tiebreakerWinnerId : selectedWinnerOnly,
         status: 'completed',
+        player_events: {},
       };
     } else {
       primaryUpdate = {
@@ -523,6 +796,7 @@ export default function MatchResultModal({
         is_draw: false,
         winner_id: selectedWinnerOnly,
         status: 'completed',
+        player_events: {},
       };
 
       if (siblingLeg?.status === 'completed' && needsTiebreaker) {
@@ -538,7 +812,7 @@ export default function MatchResultModal({
 
     setSaving(true);
     try {
-      await onSave({ primaryUpdate, siblingUpdate });
+      await onSave({ primaryUpdate, siblingUpdate, playerEvents: {} });
       handleSafeClose();
     } catch (err) {
       setError(err?.message || 'No se pudo guardar el resultado.');
@@ -570,6 +844,13 @@ export default function MatchResultModal({
 
   const isLiveFullscreen = mode === 'live';
 
+  const showExactAllocationPanel =
+    mode === 'exact' &&
+    hasValidExactInputs &&
+    (trackGoals || trackAssists) &&
+    ((parsedA > 0 && teamAPlayers.length > 0) ||
+      (parsedB > 0 && teamBPlayers.length > 0));
+
   if (typeof document === 'undefined') return null;
 
   return createPortal(
@@ -593,13 +874,14 @@ export default function MatchResultModal({
           }}
         >
           <motion.div
+            ref={dialogRef}
             key="match-result-dialog"
             layout
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 16 }}
             transition={{ type: 'spring', stiffness: 400, damping: 34 }}
-            className={`flex flex-col overflow-hidden bg-white shadow-2xl dark:bg-[#141923] classic:bg-[#FBF5E8] ${
+            className={`relative flex flex-col overflow-hidden bg-white shadow-2xl dark:bg-[#141923] classic:bg-[#FBF5E8] ${
               isLiveFullscreen
                 ? 'h-[100dvh] w-[100dvw] max-w-none rounded-none border-0'
                 : 'max-h-[92dvh] w-full max-w-lg rounded-t-3xl border border-slate-200/90 sm:rounded-2xl dark:border-white/[0.08] classic:border-2 classic:border-[#1E4638]'
@@ -635,11 +917,15 @@ export default function MatchResultModal({
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
-                {isLiveFullscreen && (
+                {isLiveFullscreen && canUseFullscreen && (
                   <button
                     type="button"
                     onClick={toggleNativeFullscreen}
-                    title="Pantalla completa"
+                    title={
+                      isNativeFullscreen
+                        ? 'Salir de pantalla completa'
+                        : 'Pantalla completa'
+                    }
                     className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-slate-100/70 text-slate-600 transition hover:bg-slate-200/70 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 classic:border-[#FBF5E8]/30 classic:bg-[#285947] classic:text-[#FBF5E8]"
                   >
                     {isNativeFullscreen ? (
@@ -794,9 +1080,8 @@ export default function MatchResultModal({
                     transition={{ duration: 0.16 }}
                     className="flex flex-1 flex-col justify-center gap-3"
                   >
-                    {/* En PC (lg:) y en Celular Horizontal (landscape:) arma 3 columnas: Local | Reloj Central | Visitante */}
                     <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:items-stretch lg:gap-5 max-lg:landscape:grid-cols-12 max-lg:landscape:items-stretch max-lg:landscape:gap-2.5">
-                      {/* Reloj Central (primero en vertical, al medio en horizontal y PC) */}
+                      {/* Reloj Central */}
                       <div
                         className={`flex flex-col justify-between rounded-2xl border p-3.5 text-center transition sm:p-5 lg:order-2 lg:col-span-4 max-lg:landscape:order-2 max-lg:landscape:col-span-4 max-lg:landscape:p-2.5 ${
                           isTimeUp
@@ -836,7 +1121,6 @@ export default function MatchResultModal({
                             </button>
                           </div>
 
-                          {/* Selector de minutos: Presets + Input libre */}
                           {clockType === 'countdown' && (
                             <div className="flex flex-wrap items-center justify-center gap-1">
                               {COUNTDOWN_PRESETS.map((m) => (
@@ -943,7 +1227,7 @@ export default function MatchResultModal({
                         </div>
                       </div>
 
-                      {/* Tarjeta Jugador A (Izquierda en horizontal / PC) */}
+                      {/* Tarjeta Jugador A */}
                       <div className="flex flex-col items-center justify-between rounded-2xl border border-slate-200/90 bg-slate-50/85 p-4 lg:order-1 lg:col-span-4 max-lg:landscape:order-1 max-lg:landscape:col-span-4 max-lg:landscape:p-3 dark:border-white/[0.08] dark:bg-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]">
                         <div className="flex flex-col items-center">
                           <Avatar
@@ -993,7 +1277,7 @@ export default function MatchResultModal({
                         </div>
                       </div>
 
-                      {/* Tarjeta Jugador B (Derecha en horizontal / PC) */}
+                      {/* Tarjeta Jugador B */}
                       <div className="flex flex-col items-center justify-between rounded-2xl border border-slate-200/90 bg-slate-50/85 p-4 lg:order-3 lg:col-span-4 max-lg:landscape:order-3 max-lg:landscape:col-span-4 max-lg:landscape:p-3 dark:border-white/[0.08] dark:bg-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]">
                         <div className="flex flex-col items-center">
                           <Avatar
@@ -1060,7 +1344,13 @@ export default function MatchResultModal({
                               <span className="text-emerald-600 dark:text-[#CCFF00]">
                                 {ev.time}
                               </span>
-                              <span className="font-sans">{ev.who}</span>
+                              <span className="font-sans">
+                                {ev.scorerName
+                                  ? `⚽ ${ev.scorerName}${
+                                      ev.assistName ? ` (👟 ${ev.assistName})` : ''
+                                    }`
+                                  : ev.who}
+                              </span>
                             </span>
                           ))}
                         </div>
@@ -1098,6 +1388,7 @@ export default function MatchResultModal({
                           min={0}
                           inputMode="numeric"
                           value={scoreAInput}
+                          onFocus={(e) => e.target.select()}
                           onChange={(e) => setScoreAInput(e.target.value)}
                           placeholder="0"
                           className="min-h-[54px] w-full rounded-xl border border-slate-200/90 bg-white py-2.5 text-center font-mono text-2xl font-black text-slate-900 tabular-nums focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 focus:outline-none dark:border-white/10 dark:bg-[#141923] dark:text-white dark:focus:border-[#CCFF00]"
@@ -1122,12 +1413,216 @@ export default function MatchResultModal({
                           min={0}
                           inputMode="numeric"
                           value={scoreBInput}
+                          onFocus={(e) => e.target.select()}
                           onChange={(e) => setScoreBInput(e.target.value)}
                           placeholder="0"
                           className="min-h-[54px] w-full rounded-xl border border-slate-200/90 bg-white py-2.5 text-center font-mono text-2xl font-black text-slate-900 tabular-nums focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 focus:outline-none dark:border-white/10 dark:bg-[#141923] dark:text-white dark:focus:border-[#CCFF00]"
                         />
                       </div>
                     </div>
+
+                    {/* Panel rápido para repartir goles y asistencias */}
+                    {showExactAllocationPanel && (
+                      <div className="space-y-3 rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 dark:border-[#CCFF00]/25 dark:bg-[#0B0E14]/80 classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-extrabold tracking-wider text-emerald-800 uppercase dark:text-[#CCFF00] classic:text-[#1E4638]">
+                            {trackGoals && trackAssists
+                              ? '⚽ Repartir Goles y 👟 Asistencias'
+                              : trackGoals
+                              ? '⚽ Repartir Goles'
+                              : '👟 Repartir Asistencias'}
+                          </span>
+                          <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                            Tocá un jugador para sumar
+                          </span>
+                        </div>
+
+                        {[
+                          {
+                            side: 'a',
+                            label: playerA?.name || 'Local',
+                            score: parsedA,
+                            players: teamAPlayers,
+                            assignedG: assignedGoalsA,
+                            assignedA: assignedAssistsA,
+                          },
+                          {
+                            side: 'b',
+                            label: playerB?.name || 'Visitante',
+                            score: parsedB,
+                            players: teamBPlayers,
+                            assignedG: assignedGoalsB,
+                            assignedA: assignedAssistsB,
+                          },
+                        ]
+                          .filter((grp) => grp.score > 0 && grp.players.length > 0)
+                          .map((grp) => (
+                            <div
+                              key={grp.side}
+                              className="space-y-2 rounded-xl border border-slate-200/80 bg-white/90 p-3 dark:border-white/[0.08] dark:bg-[#141923]"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="truncate text-xs font-extrabold text-slate-900 dark:text-white">
+                                  {grp.label} ({grp.score}{' '}
+                                  {grp.score === 1 ? 'gol' : 'goles'})
+                                </span>
+                                {grp.players.length > 1 &&
+                                  (grp.assignedG > 0 || grp.assignedA > 0) && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleClearSideAllocations(grp.side)
+                                      }
+                                      className="text-[10px] font-bold text-slate-400 hover:text-rose-500"
+                                    >
+                                      Limpiar
+                                    </button>
+                                  )}
+                              </div>
+
+                              {/* Goles */}
+                              {trackGoals && (
+                                <div className="space-y-1.5">
+                                  <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                                    <span>⚽ Goleadores</span>
+                                    <span
+                                      className={
+                                        grp.assignedG === grp.score
+                                          ? 'text-emerald-600 dark:text-[#CCFF00]'
+                                          : 'text-amber-600 dark:text-amber-300'
+                                      }
+                                    >
+                                      {grp.assignedG}/{grp.score} asignados
+                                    </span>
+                                  </div>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {grp.players.map((pl) => {
+                                      const count = Number(
+                                        goalAllocations[pl.id] || 0
+                                      );
+                                      const canAdd =
+                                        grp.players.length > 1 &&
+                                        grp.assignedG < grp.score;
+                                      return (
+                                        <div
+                                          key={`g-${pl.id}`}
+                                          className={`inline-flex items-center overflow-hidden rounded-xl border text-xs font-bold transition ${
+                                            count > 0
+                                              ? 'border-emerald-500 bg-emerald-50 text-emerald-900 dark:border-[#CCFF00] dark:bg-[#CCFF00]/15 dark:text-[#CCFF00]'
+                                              : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                                          }`}
+                                        >
+                                          <button
+                                            type="button"
+                                            disabled={!canAdd}
+                                            onClick={() =>
+                                              handleToggleGoalPlayer(
+                                                grp.side,
+                                                pl.id,
+                                                1
+                                              )
+                                            }
+                                            className="inline-flex min-h-[36px] items-center gap-1.5 px-2.5 py-1 disabled:cursor-default"
+                                          >
+                                            <span>{pl.name}</span>
+                                            {count > 0 && (
+                                              <span className="rounded-md bg-emerald-600 px-1.5 py-0.5 font-mono text-[10px] font-black text-white dark:bg-[#CCFF00] dark:text-[#0B0E14]">
+                                                ⚽ {count}
+                                              </span>
+                                            )}
+                                          </button>
+                                          {grp.players.length > 1 && count > 0 && (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                handleToggleGoalPlayer(
+                                                  grp.side,
+                                                  pl.id,
+                                                  -1
+                                                )
+                                              }
+                                              className="flex min-h-[36px] items-center border-l border-emerald-300/60 px-2 text-rose-600 hover:bg-rose-50 dark:border-[#CCFF00]/30 dark:text-rose-400"
+                                              aria-label={`Quitar gol a ${pl.name}`}
+                                            >
+                                              <Minus className="h-3 w-3" />
+                                            </button>
+                                          )}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Asistencias */}
+                              {trackAssists && grp.players.length > 1 && (
+                                <div className="space-y-1.5 pt-1">
+                                  <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                                    <span>👟 Asistencias (opcional)</span>
+                                    <span>
+                                      {grp.assignedA}/{grp.score} máx.
+                                    </span>
+                                  </div>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {grp.players.map((pl) => {
+                                      const count = Number(
+                                        assistAllocations[pl.id] || 0
+                                      );
+                                      const canAdd = grp.assignedA < grp.score;
+                                      return (
+                                        <div
+                                          key={`a-${pl.id}`}
+                                          className={`inline-flex items-center overflow-hidden rounded-xl border text-xs font-bold transition ${
+                                            count > 0
+                                              ? 'border-sky-500 bg-sky-50 text-sky-900 dark:border-sky-400 dark:bg-sky-500/20 dark:text-sky-200'
+                                              : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                                          }`}
+                                        >
+                                          <button
+                                            type="button"
+                                            disabled={!canAdd}
+                                            onClick={() =>
+                                              handleToggleAssistPlayer(
+                                                grp.side,
+                                                pl.id,
+                                                1
+                                              )
+                                            }
+                                            className="inline-flex min-h-[36px] items-center gap-1.5 px-2.5 py-1 disabled:cursor-default"
+                                          >
+                                            <span>{pl.name}</span>
+                                            {count > 0 && (
+                                              <span className="rounded-md bg-sky-600 px-1.5 py-0.5 font-mono text-[10px] font-black text-white">
+                                                👟 {count}
+                                              </span>
+                                            )}
+                                          </button>
+                                          {count > 0 && (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                handleToggleAssistPlayer(
+                                                  grp.side,
+                                                  pl.id,
+                                                  -1
+                                                )
+                                              }
+                                              className="flex min-h-[36px] items-center border-l border-sky-300/60 px-2 text-rose-600 hover:bg-rose-50 dark:border-sky-400/30 dark:text-rose-400"
+                                              aria-label={`Quitar asistencia a ${pl.name}`}
+                                            >
+                                              <Minus className="h-3 w-3" />
+                                            </button>
+                                          )}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                      </div>
+                    )}
 
                     {hasValidExactInputs && !isKnockout && (
                       <motion.div
@@ -1283,7 +1778,84 @@ export default function MatchResultModal({
               </AnimatePresence>
             </form>
 
-            {/* Footer fijo siempre accesible */}
+            {/* Overlay rápido en Modo En Vivo: ¿Quién hizo el gol / asistencia? */}
+            <AnimatePresence>
+              {liveScorerPrompt && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-xs"
+                >
+                  <motion.div
+                    initial={{ scale: 0.94, y: 12 }}
+                    animate={{ scale: 1, y: 0 }}
+                    exit={{ scale: 0.95, y: 8 }}
+                    className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-[#141923] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]"
+                  >
+                    <p className="text-[11px] font-black tracking-wider text-emerald-600 uppercase dark:text-[#CCFF00] classic:text-[#D46F4D]">
+                      {liveScorerPrompt.teamLabel}
+                    </p>
+                    <h3 className="mt-1 text-base font-black text-slate-900 dark:text-white classic:text-[#1E4638]">
+                      {liveScorerPrompt.step === 'scorer'
+                        ? '⚽ ¿Quién hizo el gol?'
+                        : `👟 ¿Quién dio la asistencia${
+                            liveScorerPrompt.scorerName
+                              ? ` a ${liveScorerPrompt.scorerName}`
+                              : ''
+                          }?`}
+                    </h3>
+
+                    <div className="mt-4 grid grid-cols-2 gap-2">
+                      {liveScorerPrompt.players
+                        .filter(
+                          (pl) =>
+                            liveScorerPrompt.step === 'scorer' ||
+                            pl.id !== liveScorerPrompt.scorerId
+                        )
+                        .map((pl) => (
+                          <motion.button
+                            key={pl.id}
+                            type="button"
+                            whileTap={{ scale: 0.96 }}
+                            onClick={() =>
+                              liveScorerPrompt.step === 'scorer'
+                                ? handleSelectLiveScorer(pl)
+                                : handleSelectLiveAssist(pl)
+                            }
+                            className="flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs font-extrabold text-slate-900 transition hover:border-emerald-500 hover:bg-emerald-50 dark:border-white/10 dark:bg-[#0B0E14] dark:text-white dark:hover:border-[#CCFF00]"
+                          >
+                            <Avatar
+                              name={pl.name}
+                              url={resolveParticipantAvatar(pl)}
+                              size="xs"
+                            />
+                            <span className="truncate">{pl.name}</span>
+                          </motion.button>
+                        ))}
+                    </div>
+
+                    <div className="mt-4 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          liveScorerPrompt.step === 'scorer'
+                            ? handleSelectLiveScorer(null)
+                            : handleSelectLiveAssist(null)
+                        }
+                        className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-4 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                      >
+                        {liveScorerPrompt.step === 'scorer'
+                          ? 'Omitir autor'
+                          : 'Sin asistencia'}
+                      </button>
+                    </div>
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Footer fijo */}
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-t border-slate-200/80 bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 dark:border-white/[0.08] dark:bg-[#141923] classic:border-t-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]">
               {match.status === 'completed' && (
                 <button

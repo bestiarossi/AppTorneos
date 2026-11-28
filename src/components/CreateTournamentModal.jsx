@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
+  Award,
   CheckCircle2,
   Info,
   Loader2,
@@ -15,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { INDIVIDUAL_STATS_CATALOG } from '../utils/playerStatsUtils';
 import { validateGroupStageConfig } from '../utils/tournamentEngine';
 import { TOURNAMENT_FORMAT_LIST } from '../utils/tournamentFormats';
 import { TOURNAMENT_SPORT_LIST } from '../utils/tournamentThemes';
@@ -38,6 +40,7 @@ export default function CreateTournamentModal({
   const [sport, setSport] = useState('football');
   const [format, setFormat] = useState('league');
   const [isTeamBased, setIsTeamBased] = useState(false);
+  const [enabledStats, setEnabledStats] = useState([]);
   const [homeAndAway, setHomeAndAway] = useState(false);
   const [meetingsPerPair, setMeetingsPerPair] = useState('1');
   const [leagueTiebreaker, setLeagueTiebreaker] = useState(false);
@@ -83,6 +86,7 @@ export default function CreateTournamentModal({
     setSport('football');
     setFormat('league');
     setIsTeamBased(false);
+    setEnabledStats([]);
     setHomeAndAway(false);
     setMeetingsPerPair('1');
     setLeagueTiebreaker(false);
@@ -102,6 +106,14 @@ export default function CreateTournamentModal({
     setParticipants([]);
     setParticipantError('');
     setError('');
+  }
+
+  function toggleStat(statId) {
+    setEnabledStats((prev) =>
+      prev.includes(statId)
+        ? prev.filter((id) => id !== statId)
+        : [...prev, statId]
+    );
   }
 
   function handleSafeClose() {
@@ -166,6 +178,10 @@ export default function CreateTournamentModal({
       sport,
       allow_self_join: allowSelfJoin,
       is_team_based: format === 'custom' ? false : isTeamBased,
+      ...(format !== 'custom' ? { enabled_stats: enabledStats } : {}),
+      ...(format !== 'custom' && enabledStats.length > 0
+        ? { player_stats_mode: 'all_participants' }
+        : {}),
     };
 
     if (format === 'league') {
@@ -500,6 +516,47 @@ export default function CreateTournamentModal({
                         ? 'En modo Por Equipos, primero anotás a los jugadores individuales y luego dentro del torneo tendrás un apartado dedicado "Equipos" para definir cantidad, usar bombos y hacer sorteo manual, rápido o en vivo.'
                         : 'Si ya tienen los equipos armados o no les interesa anotar a cada jugador individualmente, pueden usar el modo Individual directamente (anotando cada equipo como un participante).'}
                     </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Estadísticas individuales habilitadas (para torneos no personalizados) */}
+              {format !== 'custom' && (
+                <div className="rounded-2xl border border-slate-200/80 bg-slate-50/75 p-4 dark:border-slate-800 dark:bg-slate-950/50">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                      <Award className="h-3.5 w-3.5 text-emerald-500" />
+                      <span>Registro de estadísticas individuales (opcional)</span>
+                    </span>
+                    {enabledStats.length > 0 && (
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
+                        {enabledStats.length} activas
+                      </span>
+                    )}
+                  </div>
+                  <p className="mb-3 text-[11px] text-slate-500 dark:text-slate-400">
+                    Activá solo las métricas que quieras registrar. Cada una tendrá su propia tabla y podrás asignar goles/asistencias directo al cargar el resultado.
+                  </p>
+
+                  <div className="flex flex-wrap gap-2">
+                    {INDIVIDUAL_STATS_CATALOG.map((st) => {
+                      const active = enabledStats.includes(st.id);
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => toggleStat(st.id)}
+                          className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                            active
+                              ? 'border-emerald-500 bg-emerald-600 text-white shadow-2xs dark:border-[#CCFF00] dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:border-[#1E4638] classic:bg-[#1E4638] classic:text-[#FBF5E8]'
+                              : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                          }`}
+                        >
+                          <span>{st.emoji}</span>
+                          <span>{st.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}
