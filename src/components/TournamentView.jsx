@@ -2668,6 +2668,9 @@ export default function TournamentView({
 
                         {statsSubTab === 'summary' ? (
                           <TournamentSummaryTab
+                            isOwner={isOwner}
+                            isTournamentFinished={Boolean(crownedChampion)}
+                            onTournamentUpdated={(updated) => setTournament(updated)}
                             tournament={tournament}
                             participants={enrichedParticipants}
                             matches={matches}

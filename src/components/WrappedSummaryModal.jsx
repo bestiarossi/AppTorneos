@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { resolveParticipantAvatar } from '../utils/avatarUpload';
 import { triggerChampionConfetti } from '../utils/confetti';
+import { getCategoryScoreLabels } from '../utils/statsEngine';
 import Avatar from './Avatar';
 
 const SLIDE_DURATION_MS = 6800;
@@ -68,8 +69,23 @@ export default function WrappedSummaryModal({
       });
     }
 
-    // 3. MVP
-    if (summary.mvp) {
+    // 3. MVP(s)
+    if (summary.customMvps?.length > 0) {
+      summary.customMvps.forEach((m) => {
+        list.push({
+          id: m.key,
+          themeBg:
+            'from-indigo-50 via-white to-violet-50 dark:from-[#0B0E14] dark:via-indigo-950/85 dark:to-[#0B0E14] classic:from-[#FBF5E8] classic:via-[#EFE2CC] classic:to-[#E6D6BC]',
+          type: 'spotlight',
+          icon: Star,
+          eyebrow: `MVP · ${m.category.toUpperCase()} (${m.modalityLabel.toUpperCase()})`,
+          participant: m.participant,
+          titleOverride: m.title,
+          bigStat: m.headline,
+          detail: m.detail,
+        });
+      });
+    } else if (summary.mvp) {
       list.push({
         id: 'mvp',
         themeBg:
@@ -98,7 +114,7 @@ export default function WrappedSummaryModal({
       });
     }
 
-    // 5. Máquinas de Goles por categoría
+    // 5. Máquinas de Goles / Anotadores por categoría
     if (summary.categoryGoalMachines?.length > 0) {
       summary.categoryGoalMachines.forEach((gm) => {
         list.push({
@@ -107,9 +123,9 @@ export default function WrappedSummaryModal({
             'from-emerald-50 via-white to-teal-50 dark:from-[#0B0E14] dark:via-emerald-950/85 dark:to-[#0B0E14] classic:from-[#FBF5E8] classic:via-[#EFE2CC] classic:to-[#E6D6BC]',
           type: 'spotlight',
           icon: Flame,
-          eyebrow: `MÁQUINA DE GOLES · ${gm.category.toUpperCase()}`,
+          eyebrow: gm.badgeText.toUpperCase(),
           participant: gm.participant,
-          bigStat: `${gm.goals} ${gm.goals === 1 ? 'Gol' : 'Goles'}`,
+          bigStat: gm.headline,
           detail: gm.detail,
         });
       });
@@ -171,7 +187,21 @@ export default function WrappedSummaryModal({
     }
 
     // 9. Cuchara de Madera
-    if (summary.woodenSpoon) {
+    if (summary.customWoodenSpoons?.length > 0) {
+      const ws = summary.customWoodenSpoons[0];
+      list.push({
+        id: ws.key,
+        themeBg:
+          'from-rose-50 via-white to-orange-50 dark:from-[#0B0E14] dark:via-rose-950/85 dark:to-[#0B0E14] classic:from-[#FBF5E8] classic:via-[#EFE2CC] classic:to-[#E6D6BC]',
+        type: 'spotlight',
+        icon: Utensils,
+        eyebrow: `CUCHARA DE MADERA · ${ws.category.toUpperCase()} (${ws.modalityLabel.toUpperCase()})`,
+        participant: ws.participant,
+        titleOverride: ws.title,
+        bigStat: ws.headline,
+        detail: ws.detail,
+      });
+    } else if (summary.woodenSpoon) {
       list.push({
         id: 'wooden-spoon',
         themeBg:
@@ -274,7 +304,7 @@ export default function WrappedSummaryModal({
         <div
           className={`relative flex h-[100dvh] w-full max-w-xl flex-col overflow-hidden bg-gradient-to-br text-slate-900 sm:h-[90dvh] sm:rounded-3xl sm:border sm:border-slate-200 sm:shadow-2xl dark:text-white dark:sm:border-white/10 classic:text-[#1E4638] classic:sm:border-2 classic:sm:border-[#1E4638] classic:sm:shadow-[6px_6px_0_#1E4638] ${slide.themeBg}`}
         >
-          {/* Barras de progreso estilo Stories */}
+          {/* Barras de progreso */}
           <div className="relative z-20 flex gap-1.5 px-4 pt-[max(1rem,env(safe-area-inset-top))]">
             {slides.map((s, idx) => (
               <div
@@ -439,23 +469,25 @@ export default function WrappedSummaryModal({
                     <p className="text-xs font-black tracking-[0.22em] text-emerald-700 uppercase dark:text-[#CCFF00] classic:text-[#D46F4D]">
                       {slide.eyebrow}
                     </p>
-                    <motion.div
-                      initial={{ scale: 0.8 }}
-                      animate={{ scale: 1 }}
-                      transition={{ type: 'spring', stiffness: 300, damping: 18, delay: 0.1 }}
-                      className="my-5"
-                    >
-                      <Avatar
-                        name={slide.participant?.name}
-                        url={resolveParticipantAvatar(slide.participant)}
-                        size="xl"
-                        highlight
-                      />
-                    </motion.div>
-                    <h2 className="text-3xl font-black tracking-tight uppercase">
-                      {slide.participant?.name}
+                    {slide.participant && (
+                      <motion.div
+                        initial={{ scale: 0.8 }}
+                        animate={{ scale: 1 }}
+                        transition={{ type: 'spring', stiffness: 300, damping: 18, delay: 0.1 }}
+                        className="my-5"
+                      >
+                        <Avatar
+                          name={slide.participant?.name}
+                          url={resolveParticipantAvatar(slide.participant)}
+                          size="xl"
+                          highlight
+                        />
+                      </motion.div>
+                    )}
+                    <h2 className={`text-3xl font-black tracking-tight uppercase ${!slide.participant ? 'mt-5' : ''}`}>
+                      {slide.titleOverride || slide.participant?.name}
                     </h2>
-                    <p className="mt-2 rounded-2xl border border-slate-200 bg-white/90 px-4 py-2 font-mono text-xl font-black text-emerald-700 dark:border-white/10 dark:bg-white/10 dark:text-[#CCFF00] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8] classic:text-[#D46F4D]">
+                    <p className="mt-2 rounded-2xl border border-slate-200 bg-white/90 px-4 py-2 font-mono text-base font-black text-emerald-700 sm:text-lg dark:border-white/10 dark:bg-white/10 dark:text-[#CCFF00] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8] classic:text-[#D46F4D]">
                       {slide.bigStat}
                     </p>
                     {slide.detail && (
@@ -479,7 +511,7 @@ export default function WrappedSummaryModal({
                         <div className="rounded-2xl border border-emerald-300 bg-emerald-50/90 p-4 dark:border-emerald-400/40 dark:bg-emerald-500/15 classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]">
                           <p className="flex items-center gap-1.5 text-[11px] font-black tracking-wider text-emerald-700 uppercase dark:text-emerald-300 classic:text-[#1E4638]">
                             <Flame className="h-4 w-4" />
-                            <span>Récord de Goles (Equipo)</span>
+                            <span>{slide.best.badgeText}</span>
                           </p>
                           <p className="mt-1 text-lg font-black">
                             {slide.best.teamName}
@@ -496,7 +528,7 @@ export default function WrappedSummaryModal({
                         <div className="rounded-2xl border border-rose-300 bg-rose-50/90 p-4 dark:border-rose-400/40 dark:bg-rose-500/15 classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]">
                           <p className="flex items-center gap-1.5 text-[11px] font-black tracking-wider text-rose-700 uppercase dark:text-rose-300 classic:text-[#9E2A2B]">
                             <ShieldAlert className="h-4 w-4" />
-                            <span>Equipo Más Goleado</span>
+                            <span>{slide.worst.badgeText}</span>
                           </p>
                           <p className="mt-1 text-lg font-black">
                             {slide.worst.teamName}
@@ -513,71 +545,76 @@ export default function WrappedSummaryModal({
                   </>
                 )}
 
-                {slide.type === 'team_impact' && (
-                  <>
-                    <p className="text-xs font-black tracking-[0.22em] text-emerald-700 uppercase dark:text-[#CCFF00] classic:text-[#D46F4D]">
-                      {slide.eyebrow}
-                    </p>
-                    <h2 className="mt-2 text-lg font-black uppercase sm:text-xl">
-                      {slide.title}
-                    </h2>
-                    <div className="mt-4 w-full space-y-2.5 text-left">
-                      {slide.impact.unbeatenLeaders?.length > 0 && (
-                        <div className="flex items-center gap-3 rounded-2xl border border-emerald-300 bg-emerald-50/90 p-3 dark:border-emerald-400/40 dark:bg-emerald-500/15 classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]">
-                          <TrendingUp className="h-5 w-5 shrink-0 text-emerald-600 dark:text-[#CCFF00] classic:text-[#1E4638]" />
-                          <p className="text-xs leading-snug">
-                            Con <strong>{formatNames(slide.impact.unbeatenLeaders)}</strong>, tu equipo tiene{' '}
-                            <strong className="text-emerald-700 dark:text-[#CCFF00] classic:text-[#D46F4D]">
-                              {slide.impact.unbeatenLeaders[0].unbeatenPct}%
-                            </strong>{' '}
-                            de chances de <strong>no perder</strong>.
-                          </p>
-                        </div>
-                      )}
+                {slide.type === 'team_impact' && (() => {
+                  const lbl =
+                    slide.impact.labels ||
+                    getCategoryScoreLabels(slide.impact.category);
+                  return (
+                    <>
+                      <p className="text-xs font-black tracking-[0.22em] text-emerald-700 uppercase dark:text-[#CCFF00] classic:text-[#D46F4D]">
+                        {slide.eyebrow}
+                      </p>
+                      <h2 className="mt-2 text-lg font-black uppercase sm:text-xl">
+                        {slide.title}
+                      </h2>
+                      <div className="mt-4 w-full space-y-2.5 text-left">
+                        {slide.impact.unbeatenLeaders?.length > 0 && (
+                          <div className="flex items-center gap-3 rounded-2xl border border-emerald-300 bg-emerald-50/90 p-3 dark:border-emerald-400/40 dark:bg-emerald-500/15 classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]">
+                            <TrendingUp className="h-5 w-5 shrink-0 text-emerald-600 dark:text-[#CCFF00] classic:text-[#1E4638]" />
+                            <p className="text-xs leading-snug">
+                              Con <strong>{formatNames(slide.impact.unbeatenLeaders)}</strong>, tu equipo tiene{' '}
+                              <strong className="text-emerald-700 dark:text-[#CCFF00] classic:text-[#D46F4D]">
+                                {slide.impact.unbeatenLeaders[0].unbeatenPct}%
+                              </strong>{' '}
+                              de chances de <strong>no perder</strong>.
+                            </p>
+                          </div>
+                        )}
 
-                      {slide.impact.winlessLeaders?.length > 0 && (
-                        <div className="flex items-center gap-3 rounded-2xl border border-rose-300 bg-rose-50/90 p-3 dark:border-rose-400/40 dark:bg-rose-500/15 classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]">
-                          <TrendingDown className="h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400 classic:text-[#9E2A2B]" />
-                          <p className="text-xs leading-snug">
-                            Con <strong>{formatNames(slide.impact.winlessLeaders)}</strong>, tu equipo tiene{' '}
-                            <strong className="text-rose-700 dark:text-rose-300 classic:text-[#9E2A2B]">
-                              {slide.impact.winlessLeaders[0].winlessPct}%
-                            </strong>{' '}
-                            de chances de <strong>no ganar</strong>.
-                          </p>
-                        </div>
-                      )}
+                        {slide.impact.winlessLeaders?.length > 0 && (
+                          <div className="flex items-center gap-3 rounded-2xl border border-rose-300 bg-rose-50/90 p-3 dark:border-rose-400/40 dark:bg-rose-500/15 classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]">
+                            <TrendingDown className="h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400 classic:text-[#9E2A2B]" />
+                            <p className="text-xs leading-snug">
+                              Con <strong>{formatNames(slide.impact.winlessLeaders)}</strong>, tu equipo tiene{' '}
+                              <strong className="text-rose-700 dark:text-rose-300 classic:text-[#9E2A2B]">
+                                {slide.impact.winlessLeaders[0].winlessPct}%
+                              </strong>{' '}
+                              de chances de <strong>no ganar</strong>.
+                            </p>
+                          </div>
+                        )}
 
-                      {slide.impact.bestOffenseLeaders?.length > 0 && (
-                        <div className="flex items-center gap-3 rounded-2xl border border-amber-300 bg-amber-50/90 p-3 dark:border-amber-400/40 dark:bg-amber-500/15 classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]">
-                          <Flame className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-300 classic:text-[#D46F4D]" />
-                          <p className="text-xs leading-snug">
-                            <strong>Portento Ofensivo:</strong> con{' '}
-                            <strong>{formatNames(slide.impact.bestOffenseLeaders)}</strong> tu equipo mete{' '}
-                            <strong className="font-mono">
-                              {slide.impact.bestOffenseLeaders[0].avgTeamGf}
-                            </strong>{' '}
-                            GF/PJ.
-                          </p>
-                        </div>
-                      )}
+                        {slide.impact.bestOffenseLeaders?.length > 0 && (
+                          <div className="flex items-center gap-3 rounded-2xl border border-amber-300 bg-amber-50/90 p-3 dark:border-amber-400/40 dark:bg-amber-500/15 classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]">
+                            <Flame className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-300 classic:text-[#D46F4D]" />
+                            <p className="text-xs leading-snug">
+                              <strong>Portento Ofensivo:</strong> con{' '}
+                              <strong>{formatNames(slide.impact.bestOffenseLeaders)}</strong> tu equipo {lbl.offenseVerb}{' '}
+                              <strong className="font-mono">
+                                {slide.impact.bestOffenseLeaders[0].avgTeamGf}
+                              </strong>{' '}
+                              {lbl.forShort}/PJ.
+                            </p>
+                          </div>
+                        )}
 
-                      {slide.impact.bestDefenseLeaders?.length > 0 && (
-                        <div className="flex items-center gap-3 rounded-2xl border border-sky-300 bg-sky-50/90 p-3 dark:border-sky-400/40 dark:bg-sky-500/15 classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]">
-                          <Shield className="h-5 w-5 shrink-0 text-sky-600 dark:text-sky-300 classic:text-[#1E4638]" />
-                          <p className="text-xs leading-snug">
-                            <strong>Portento Defensivo:</strong> con{' '}
-                            <strong>{formatNames(slide.impact.bestDefenseLeaders)}</strong> tu equipo recibe solo{' '}
-                            <strong className="font-mono">
-                              {slide.impact.bestDefenseLeaders[0].avgTeamGc}
-                            </strong>{' '}
-                            GC/PJ.
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  </>
-                )}
+                        {slide.impact.bestDefenseLeaders?.length > 0 && (
+                          <div className="flex items-center gap-3 rounded-2xl border border-sky-300 bg-sky-50/90 p-3 dark:border-sky-400/40 dark:bg-sky-500/15 classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]">
+                            <Shield className="h-5 w-5 shrink-0 text-sky-600 dark:text-sky-300 classic:text-[#1E4638]" />
+                            <p className="text-xs leading-snug">
+                              <strong>Portento Defensivo:</strong> con{' '}
+                              <strong>{formatNames(slide.impact.bestDefenseLeaders)}</strong> tu equipo recibe solo{' '}
+                              <strong className="font-mono">
+                                {slide.impact.bestDefenseLeaders[0].avgTeamGc}
+                              </strong>{' '}
+                              {lbl.againstShort}/PJ.
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()}
 
                 {slide.type === 'daddy' && (
                   <>
