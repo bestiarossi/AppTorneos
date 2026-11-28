@@ -23,6 +23,17 @@ function getParticipantIdsForEntry(entry, membersByEntryId) {
   return entry.participant_id ? [entry.participant_id] : [];
 }
 
+function pickAllTiedLeaders(list, getValue, mode = 'max') {
+  if (!list || list.length === 0) return [];
+  const bestVal =
+    mode === 'max'
+      ? Math.max(...list.map(getValue))
+      : Math.min(...list.map(getValue));
+  return list
+    .filter((item) => getValue(item) === bestVal)
+    .sort((a, b) => a.participant.name.localeCompare(b.participant.name, 'es'));
+}
+
 function buildChronologicalCustomMatches(
   matchdays = [],
   subtournaments = [],
@@ -91,6 +102,7 @@ export function computeTournamentSummary({
       categoryGoalMachines: [],
       biggestMatchByCategory: [],
       teamSubRecords: { bestAttackTeam: null, mostConcededTeam: null },
+      teamSubRecordsByCategory: [],
       categoryTeamImpact: [],
       extraAwards: {
         mostTitles: null,
@@ -136,7 +148,6 @@ export function computeTournamentSummary({
       bestUnbeatenStreak: 0,
       currentUnbeatenStreak: 0,
       subRanks: [],
-      // Acumuladores propios para torneos custom (no dependen de computeCustomGeneralStandings)
       customTotalPoints: 0,
       customCompletedSubs: 0,
       customFirstPlaces: 0,
@@ -185,11 +196,11 @@ export function computeTournamentSummary({
   let completedMatchesTotal = 0;
   let biggestMatch = null;
   let highestScoringMatch = null;
-  const biggestMatchByCatMap = new Map(); // catKey -> { category, winnerName, ... }
+  const biggestMatchByCatMap = new Map();
 
-  // Para premios de equipo puntual en subtorneos (ej: récord de goles / más goleado)
-  const teamEntryGoalStats = new Map(); // entryId -> { entry, sub, md, gf, gc, pj }
-  // Para impacto individual en equipos por categoría
+  // Récords de equipo puntual en subtorneos (agrupados por entryId, con su categoría)
+  const teamEntryGoalStats = new Map();
+  // Impacto individual en equipos por categoría
   const catTeamImpactMap = new Map();
 
   if (format === 'custom') {
@@ -216,7 +227,6 @@ export function computeTournamentSummary({
       const entryB = entryMap.get(m.entry_b_id);
       const idsA = getParticipantIdsForEntry(entryA, membersByEntryId);
       const idsB = getParticipantIdsForEntry(entryB, membersByEntryId);
-      // Detección robusta de subtorneo por equipos (soporta flag o múltiples integrantes)
       const isTeamSub =
         Boolean(sub?.config?.is_team_based) ||
         idsA.length > 1 ||
@@ -283,6 +293,8 @@ export function computeTournamentSummary({
                 entry,
                 sub,
                 md,
+                category: catName,
+                catKey,
                 gf: 0,
                 gc: 0,
                 pj: 0,
@@ -299,7 +311,7 @@ export function computeTournamentSummary({
       const aWon = !outcome.isDraw && outcome.winnerId === m.entry_a_id;
       const bWon = !outcome.isDraw && outcome.winnerId === m.entry_b_id;
 
-      // Impacto individual en equipos por categoría
+      // Impacto individual en equipos por categoría (resultados + goles a favor/en contra del equipo)
       if (isTeamSub && sub) {
         if (!catTeamImpactMap.has(catKey)) {
           catTeamImpactMap.set(catKey, {
@@ -310,7 +322,7 @@ export function computeTournamentSummary({
         }
         const bucket = catTeamImpactMap.get(catKey);
 
-        const applyTeamImpact = (ids, res) => {
+        const applyTeamImpact = (ids, res, hasScores, gfVal, gcVal) => {
           ids.forEach((pid) => {
             const participant = participantMap.get(pid);
             if (!participant) return;
@@ -321,6 +333,9 @@ export function computeTournamentSummary({
                 wins: 0,
                 draws: 0,
                 losses: 0,
+                scoredPj: 0,
+                teamGf: 0,
+                teamGc: 0,
               });
             }
             const rec = bucket.playerMap.get(pid);
@@ -328,11 +343,29 @@ export function computeTournamentSummary({
             if (res === 'W') rec.wins += 1;
             else if (res === 'D') rec.draws += 1;
             else rec.losses += 1;
+
+            if (hasScores) {
+              rec.scoredPj += 1;
+              rec.teamGf += gfVal;
+              rec.teamGc += gcVal;
+            }
           });
         };
 
-        applyTeamImpact(idsA, outcome.isDraw ? 'D' : aWon ? 'W' : 'L');
-        applyTeamImpact(idsB, outcome.isDraw ? 'D' : bWon ? 'W' : 'L');
+        applyTeamImpact(
+          idsA,
+          outcome.isDraw ? 'D' : aWon ? 'W' : 'L',
+          outcome.hasScores,
+          outcome.scoreA ?? 0,
+          outcome.scoreB ?? 0
+        );
+        applyTeamImpact(
+          idsB,
+          outcome.isDraw ? 'D' : bWon ? 'W' : 'L',
+          outcome.hasScores,
+          outcome.scoreB ?? 0,
+          outcome.scoreA ?? 0
+        );
       }
 
       const applySideStats = (ids, isWinner, isDraw, gfVal, gcVal) => {
@@ -556,7 +589,6 @@ export function computeTournamentSummary({
           };
         });
 
-      // Más subtorneos ganados (1.º)
       const mostTitlesSt = [...allStatsList]
         .filter((s) => s.customFirstPlaces > 0)
         .sort(
@@ -576,7 +608,6 @@ export function computeTournamentSummary({
         };
       }
 
-      // Más podios (Top 3)
       const mostPodiumsSt = [...allStatsList]
         .filter((s) => s.customPodiums > 0)
         .sort(
@@ -594,7 +625,6 @@ export function computeTournamentSummary({
         };
       }
 
-      // Mejor promedio por subtorneo
       const bestAvgSt = [...allStatsList]
         .filter((s) => s.customCompletedSubs > 0 && s.customTotalPoints > 0)
         .map((s) => ({
@@ -613,7 +643,6 @@ export function computeTournamentSummary({
         };
       }
 
-      // Mejor jornada individual
       let bestMd = null;
       generalRows.forEach((r) => {
         customMatchdays.forEach((md) => {
@@ -1053,13 +1082,11 @@ export function computeTournamentSummary({
       }
     : null;
 
-  // Para torneos estándar mantenemos Máquina de Goles y El Colador clásicos.
-  // Para torneos personalizados (custom), NO usamos los viejos (porque mezclan equipos):
-  // usamos Goleador individual por Categoría + Récords de Equipos puntuales + Impacto en Equipos.
   let goalMachine = null;
   let sieveDefense = null;
   const categoryGoalMachines = [];
   const teamSubRecords = { bestAttackTeam: null, mostConcededTeam: null };
+  const teamSubRecordsByCategory = [];
   const categoryTeamImpact = [];
 
   if (format !== 'custom') {
@@ -1140,96 +1167,157 @@ export function computeTournamentSummary({
       }
     });
 
-    // 2) Récords de equipo puntual en un subtorneo (más goleador y más goleado)
+    // 2) Récords de equipo puntual en un subtorneo POR CATEGORÍA (y global de respaldo)
+    const buildTeamRecordObj = (rec, field) => {
+      const memberNames = getParticipantIdsForEntry(rec.entry, membersByEntryId)
+        .map((pid) => participantMap.get(pid)?.name)
+        .filter(Boolean);
+      const val = rec[field];
+      return {
+        category: rec.category,
+        teamName: rec.entry.entry_name,
+        subName: rec.sub.name,
+        matchdayName: rec.md?.name || '',
+        goals: val,
+        pj: rec.pj,
+        membersText: memberNames.join(', '),
+        headline:
+          field === 'gf'
+            ? `${val} goles a favor en ${rec.pj} PJ`
+            : `${val} goles en contra en ${rec.pj} PJ`,
+        detail: `Subtorneo "${rec.sub.name}"${
+          rec.md ? ` (${rec.md.name})` : ''
+        }${memberNames.length > 0 ? ` · ${memberNames.join(', ')}` : ''}`,
+      };
+    };
+
     const teamRecList = Array.from(teamEntryGoalStats.values()).filter(
       (r) => r.pj > 0
     );
+
     if (teamRecList.length > 0) {
-      const topTeam = [...teamRecList]
+      const topTeamGlobal = [...teamRecList]
         .filter((r) => r.gf > 0)
         .sort((a, b) => b.gf - a.gf || b.gf / b.pj - a.gf / a.pj)[0];
-      if (topTeam) {
-        const memberNames = getParticipantIdsForEntry(topTeam.entry, membersByEntryId)
-          .map((pid) => participantMap.get(pid)?.name)
-          .filter(Boolean);
-        teamSubRecords.bestAttackTeam = {
-          teamName: topTeam.entry.entry_name,
-          subName: topTeam.sub.name,
-          matchdayName: topTeam.md?.name || '',
-          goals: topTeam.gf,
-          pj: topTeam.pj,
-          membersText: memberNames.join(', '),
-          headline: `${topTeam.gf} goles a favor en ${topTeam.pj} PJ`,
-          detail: `Subtorneo "${topTeam.sub.name}"${
-            topTeam.md ? ` (${topTeam.md.name})` : ''
-          }${memberNames.length > 0 ? ` · ${memberNames.join(', ')}` : ''}`,
-        };
+      if (topTeamGlobal) {
+        teamSubRecords.bestAttackTeam = buildTeamRecordObj(topTeamGlobal, 'gf');
       }
 
-      const worstTeam = [...teamRecList]
+      const worstTeamGlobal = [...teamRecList]
         .filter((r) => r.gc > 0)
         .sort((a, b) => b.gc - a.gc || b.gc / b.pj - a.gc / a.pj)[0];
-      if (worstTeam) {
-        const memberNames = getParticipantIdsForEntry(worstTeam.entry, membersByEntryId)
-          .map((pid) => participantMap.get(pid)?.name)
-          .filter(Boolean);
-        teamSubRecords.mostConcededTeam = {
-          teamName: worstTeam.entry.entry_name,
-          subName: worstTeam.sub.name,
-          matchdayName: worstTeam.md?.name || '',
-          goals: worstTeam.gc,
-          pj: worstTeam.pj,
-          membersText: memberNames.join(', '),
-          headline: `${worstTeam.gc} goles en contra en ${worstTeam.pj} PJ`,
-          detail: `Subtorneo "${worstTeam.sub.name}"${
-            worstTeam.md ? ` (${worstTeam.md.name})` : ''
-          }${memberNames.length > 0 ? ` · ${memberNames.join(', ')}` : ''}`,
-        };
+      if (worstTeamGlobal) {
+        teamSubRecords.mostConcededTeam = buildTeamRecordObj(worstTeamGlobal, 'gc');
       }
+
+      // Agrupado por categoría
+      const recsByCat = new Map();
+      teamRecList.forEach((rec) => {
+        if (!recsByCat.has(rec.catKey)) {
+          recsByCat.set(rec.catKey, { category: rec.category, list: [] });
+        }
+        recsByCat.get(rec.catKey).list.push(rec);
+      });
+
+      recsByCat.forEach((bucket) => {
+        const bestAtk = [...bucket.list]
+          .filter((r) => r.gf > 0)
+          .sort((a, b) => b.gf - a.gf || b.gf / b.pj - a.gf / a.pj)[0];
+        const worstDef = [...bucket.list]
+          .filter((r) => r.gc > 0)
+          .sort((a, b) => b.gc - a.gc || b.gc / b.pj - a.gc / a.pj)[0];
+
+        if (bestAtk || worstDef) {
+          teamSubRecordsByCategory.push({
+            category: bucket.category,
+            bestAttackTeam: bestAtk ? buildTeamRecordObj(bestAtk, 'gf') : null,
+            mostConcededTeam: worstDef ? buildTeamRecordObj(worstDef, 'gc') : null,
+          });
+        }
+      });
+
+      teamSubRecordsByCategory.sort((a, b) =>
+        a.category.localeCompare(b.category, 'es')
+      );
     }
 
-    // 3) Impacto individual en equipos por categoría (% perder / ganar / empatar)
+    // 3) Impacto individual en equipos por categoría:
+    // - Posibilidad de NO perder (unbeatenPct = (G+E)/PJ) -> todos los empatados
+    // - Posibilidad de NO ganar (winlessPct = (P+E)/PJ) -> todos los empatados
+    // - Portento Ofensivo (mayor prom GF/PJ) -> todos los empatados
+    // - Menor Producción Ofensiva (menor prom GF/PJ) -> todos los empatados
+    // - Muralla Defensiva (menor prom GC/PJ) -> todos los empatados
+    // - Arco Abierto (mayor prom GC/PJ) -> todos los empatados
     catTeamImpactMap.forEach((bucket) => {
       const list = Array.from(bucket.playerMap.values()).filter((p) => p.pj >= 1);
       if (list.length === 0) return;
 
-      const withRates = list.map((p) => ({
+      const enriched = list.map((p) => ({
         ...p,
-        winPct: Math.round((p.wins / p.pj) * 100),
-        lossPct: Math.round((p.losses / p.pj) * 100),
-        drawPct: Math.round((p.draws / p.pj) * 100),
+        unbeatenCount: p.wins + p.draws,
+        unbeatenPct: Math.round(((p.wins + p.draws) / p.pj) * 100),
+        winlessCount: p.losses + p.draws,
+        winlessPct: Math.round(((p.losses + p.draws) / p.pj) * 100),
+        avgTeamGf:
+          p.scoredPj > 0 ? Number((p.teamGf / p.scoredPj).toFixed(2)) : null,
+        avgTeamGc:
+          p.scoredPj > 0 ? Number((p.teamGc / p.scoredPj).toFixed(2)) : null,
       }));
 
-      const mostLoser =
-        [...withRates]
-          .filter((p) => p.losses > 0)
-          .sort(
-            (a, b) => b.lossPct - a.lossPct || b.losses - a.losses || b.pj - a.pj
-          )[0] || null;
+      const unbeatenCandidates = enriched.filter((p) => p.unbeatenCount > 0);
+      const unbeatenLeaders = pickAllTiedLeaders(
+        unbeatenCandidates,
+        (p) => p.unbeatenPct,
+        'max'
+      );
 
-      const mostWinner =
-        [...withRates]
-          .filter((p) => p.wins > 0)
-          .sort(
-            (a, b) => b.winPct - a.winPct || b.wins - a.wins || b.pj - a.pj
-          )[0] || null;
+      const winlessCandidates = enriched.filter((p) => p.winlessCount > 0);
+      const winlessLeaders = pickAllTiedLeaders(
+        winlessCandidates,
+        (p) => p.winlessPct,
+        'max'
+      );
 
-      const mostDrawer =
-        [...withRates]
-          .filter((p) => p.draws > 0)
-          .sort(
-            (a, b) => b.drawPct - a.drawPct || b.draws - a.draws || b.pj - a.pj
-          )[0] || null;
+      const scoredList = enriched.filter((p) => p.scoredPj > 0);
+      const bestOffenseLeaders = pickAllTiedLeaders(
+        scoredList,
+        (p) => p.avgTeamGf,
+        'max'
+      );
+      const worstOffenseLeaders = pickAllTiedLeaders(
+        scoredList,
+        (p) => p.avgTeamGf,
+        'min'
+      );
+      const bestDefenseLeaders = pickAllTiedLeaders(
+        scoredList,
+        (p) => p.avgTeamGc,
+        'min'
+      );
+      const worstDefenseLeaders = pickAllTiedLeaders(
+        scoredList,
+        (p) => p.avgTeamGc,
+        'max'
+      );
 
-      if (mostLoser || mostWinner || mostDrawer) {
+      if (
+        unbeatenLeaders.length > 0 ||
+        winlessLeaders.length > 0 ||
+        bestOffenseLeaders.length > 0
+      ) {
         categoryTeamImpact.push({
           category: bucket.name,
-          mostLoser,
-          mostWinner,
-          mostDrawer,
+          unbeatenLeaders,
+          winlessLeaders,
+          bestOffenseLeaders,
+          worstOffenseLeaders,
+          bestDefenseLeaders,
+          worstDefenseLeaders,
         });
       }
     });
+
+    categoryTeamImpact.sort((a, b) => a.category.localeCompare(b.category, 'es'));
   }
 
   const streakLeader = [...allStatsList]
@@ -1264,6 +1352,7 @@ export function computeTournamentSummary({
     Boolean(woodenSpoon) ||
     categoryGoalMachines.length > 0 ||
     categoryTeamImpact.length > 0 ||
+    teamSubRecordsByCategory.length > 0 ||
     (eliminations && eliminations.length > 0);
 
   return {
@@ -1281,6 +1370,7 @@ export function computeTournamentSummary({
     categoryGoalMachines,
     biggestMatchByCategory,
     teamSubRecords,
+    teamSubRecordsByCategory,
     categoryTeamImpact,
     extraAwards,
   };
@@ -1506,17 +1596,19 @@ export function buildTournamentSummaryWhatsAppText(tournament, summary) {
       `⚽ *Máquina de Goles:* ${summary.goalMachine.participant.name} (${summary.goalMachine.headline})`
     );
   }
-  if (summary.teamSubRecords?.bestAttackTeam) {
-    const t = summary.teamSubRecords.bestAttackTeam;
-    awards.push(
-      `🔥 *Récord de Goles (Equipo):* ${t.teamName} en "${t.subName}" (${t.goals} goles)`
-    );
-  }
-  if (summary.teamSubRecords?.mostConcededTeam) {
-    const t = summary.teamSubRecords.mostConcededTeam;
-    awards.push(
-      `🥅 *Equipo Más Goleado:* ${t.teamName} en "${t.subName}" (${t.goals} en contra)`
-    );
+  if (summary.teamSubRecordsByCategory?.length > 0) {
+    summary.teamSubRecordsByCategory.forEach((rec) => {
+      if (rec.bestAttackTeam) {
+        awards.push(
+          `🔥 *Récord de Goles (${rec.category}):* ${rec.bestAttackTeam.teamName} en "${rec.bestAttackTeam.subName}" (${rec.bestAttackTeam.goals} goles)`
+        );
+      }
+      if (rec.mostConcededTeam) {
+        awards.push(
+          `🥅 *Más Goleado (${rec.category}):* ${rec.mostConcededTeam.teamName} en "${rec.mostConcededTeam.subName}" (${rec.mostConcededTeam.goals} en contra)`
+        );
+      }
+    });
   }
   if (summary.sieveDefense) {
     awards.push(

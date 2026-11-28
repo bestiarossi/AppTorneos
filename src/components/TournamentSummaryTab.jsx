@@ -11,6 +11,7 @@ import {
   Image as ImageIcon,
   Medal,
   Play,
+  Shield,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -57,6 +58,13 @@ const PODIUM_STYLES = {
     label: '3.º Puesto',
   },
 };
+
+function formatNamesList(leaders) {
+  const names = leaders.map((l) => l.participant.name);
+  if (names.length <= 1) return names[0] || '';
+  if (names.length === 2) return `${names[0]} o ${names[1]}`;
+  return `${names.slice(0, -1).join(', ')} o ${names[names.length - 1]}`;
+}
 
 function AwardCard({
   icon: Icon,
@@ -126,6 +134,47 @@ function AwardCard({
         </div>
       </div>
     </motion.div>
+  );
+}
+
+function ImpactMiniCard({
+  icon: Icon,
+  badge,
+  containerClass,
+  badgeTextClass,
+  leaders,
+  children,
+}) {
+  if (!leaders || leaders.length === 0) return null;
+
+  return (
+    <div className={`flex items-start gap-2.5 rounded-xl border p-3 ${containerClass}`}>
+      <div className="flex shrink-0 -space-x-2">
+        {leaders.slice(0, 3).map((l) => (
+          <Avatar
+            key={l.participant.id}
+            name={l.participant.name}
+            url={resolveParticipantAvatar(l.participant)}
+            size="sm"
+            className="ring-2 ring-white dark:ring-[#141923] classic:ring-[#FBF5E8]"
+          />
+        ))}
+      </div>
+      <div className="min-w-0 flex-1">
+        <span
+          className={`inline-flex items-center gap-1 text-[10px] font-black tracking-wider uppercase ${badgeTextClass}`}
+        >
+          <Icon className="h-3 w-3 shrink-0" />
+          <span>{badge}</span>
+          {leaders.length > 1 && (
+            <span className="opacity-75">({leaders.length} empatados)</span>
+          )}
+        </span>
+        <div className="mt-1 text-xs leading-snug text-slate-800 dark:text-slate-200 classic:text-[#1E4638]">
+          {children}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -221,8 +270,7 @@ export default function TournamentSummaryTab({
       summary.rollerCoaster ||
       summary.categoryGoalMachines?.length > 0 ||
       summary.biggestMatchByCategory?.length > 0 ||
-      summary.teamSubRecords?.bestAttackTeam ||
-      summary.teamSubRecords?.mostConcededTeam ||
+      summary.teamSubRecordsByCategory?.length > 0 ||
       summary.extraAwards?.mostTitles ||
       summary.extraAwards?.mostPodiums ||
       summary.extraAwards?.bestAverage ||
@@ -442,30 +490,33 @@ export default function TournamentSummaryTab({
             />
           ))}
 
-          {/* Récords de Equipos puntuales en Subtorneos */}
-          {summary.teamSubRecords?.bestAttackTeam && (
-            <AwardCard
-              icon={Flame}
-              accentClass="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300"
-              badgeText="Récord de Goles (Equipo)"
-              titleOverride={summary.teamSubRecords.bestAttackTeam.teamName}
-              headline={summary.teamSubRecords.bestAttackTeam.headline}
-              detail={summary.teamSubRecords.bestAttackTeam.detail}
-              delay={0.14}
-            />
-          )}
-
-          {summary.teamSubRecords?.mostConcededTeam && (
-            <AwardCard
-              icon={ShieldAlert}
-              accentClass="border-orange-200 bg-orange-50 text-orange-800 dark:border-orange-500/35 dark:bg-orange-500/15 dark:text-orange-300"
-              badgeText="Equipo Más Goleado"
-              titleOverride={summary.teamSubRecords.mostConcededTeam.teamName}
-              headline={summary.teamSubRecords.mostConcededTeam.headline}
-              detail={summary.teamSubRecords.mostConcededTeam.detail}
-              delay={0.16}
-            />
-          )}
+          {/* Récords de Equipos puntuales POR CATEGORÍA */}
+          {summary.teamSubRecordsByCategory?.map((rec, idx) => (
+            <div key={`trec-${rec.category}`} className="contents">
+              {rec.bestAttackTeam && (
+                <AwardCard
+                  icon={Flame}
+                  accentClass="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300"
+                  badgeText={`Récord de Goles (Equipo) · ${rec.category}`}
+                  titleOverride={rec.bestAttackTeam.teamName}
+                  headline={rec.bestAttackTeam.headline}
+                  detail={rec.bestAttackTeam.detail}
+                  delay={0.14 + idx * 0.02}
+                />
+              )}
+              {rec.mostConcededTeam && (
+                <AwardCard
+                  icon={ShieldAlert}
+                  accentClass="border-orange-200 bg-orange-50 text-orange-800 dark:border-orange-500/35 dark:bg-orange-500/15 dark:text-orange-300"
+                  badgeText={`Equipo Más Goleado · ${rec.category}`}
+                  titleOverride={rec.mostConcededTeam.teamName}
+                  headline={rec.mostConcededTeam.headline}
+                  detail={rec.mostConcededTeam.detail}
+                  delay={0.16 + idx * 0.02}
+                />
+              )}
+            </div>
+          ))}
 
           {/* Para torneos estándar (no custom) */}
           {summary.goalMachine && (
@@ -492,7 +543,7 @@ export default function TournamentSummaryTab({
             />
           )}
 
-          {/* Mayor Goleada por Categoría (Custom) */}
+          {/* Mayor Goleada por Categoría */}
           {summary.biggestMatchByCategory?.length > 0
             ? summary.biggestMatchByCategory.map((bm, idx) => (
                 <AwardCard
@@ -608,11 +659,11 @@ export default function TournamentSummaryTab({
               <span>Impacto en Equipos por Categoría</span>
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Probabilidades reales de ganar, empatar o perder según quién te toque en el equipo.
+              Probabilidad de no perder / no ganar y portento ofensivo y defensivo según quién integre tu equipo.
             </p>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-4">
             {summary.categoryTeamImpact.map((imp) => (
               <div
                 key={imp.category}
@@ -622,81 +673,102 @@ export default function TournamentSummaryTab({
                   Categoría: {imp.category}
                 </p>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  {imp.mostWinner && (
-                    <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-3 dark:border-emerald-500/30 dark:bg-emerald-500/10">
-                      <Avatar
-                        name={imp.mostWinner.participant.name}
-                        url={resolveParticipantAvatar(imp.mostWinner.participant)}
-                        size="sm"
-                      />
-                      <div className="min-w-0">
-                        <span className="inline-flex items-center gap-1 text-[10px] font-black tracking-wider text-emerald-700 uppercase dark:text-emerald-300">
-                          <TrendingUp className="h-3 w-3" />
-                          <span>El Talismán</span>
-                        </span>
-                        <p className="mt-1 text-xs leading-snug text-slate-800 dark:text-slate-200">
-                          En <strong>{imp.category}</strong>, si tu equipo tiene a{' '}
-                          <strong>{imp.mostWinner.participant.name}</strong>, tiene un{' '}
-                          <strong className="text-emerald-700 dark:text-[#CCFF00]">
-                            {imp.mostWinner.winPct}%
-                          </strong>{' '}
-                          de posibilidades de <strong>ganar</strong> ({imp.mostWinner.wins}G de{' '}
-                          {imp.mostWinner.pj} PJ).
-                        </p>
-                      </div>
-                    </div>
-                  )}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {/* Posibilidad de NO perder */}
+                  <ImpactMiniCard
+                    icon={TrendingUp}
+                    badge="Seguro de Vida (No Perder)"
+                    containerClass="border-emerald-200/80 bg-emerald-50/60 dark:border-emerald-500/30 dark:bg-emerald-500/10 classic:border-[#1E4638]/30 classic:bg-[#EFE2CC]/75"
+                    badgeTextClass="text-emerald-700 dark:text-[#CCFF00] classic:text-[#1E4638]"
+                    leaders={imp.unbeatenLeaders}
+                  >
+                    En <strong>{imp.category}</strong>, si tu equipo tiene a{' '}
+                    <strong>{formatNamesList(imp.unbeatenLeaders)}</strong>, tiene un{' '}
+                    <strong className="text-emerald-700 dark:text-[#CCFF00] classic:text-[#D46F4D]">
+                      {imp.unbeatenLeaders[0]?.unbeatenPct}%
+                    </strong>{' '}
+                    de posibilidades de <strong>no perder</strong>.
+                  </ImpactMiniCard>
 
-                  {imp.mostLoser && (
-                    <div className="flex items-start gap-2.5 rounded-xl border border-rose-200/80 bg-rose-50/60 p-3 dark:border-rose-500/30 dark:bg-rose-500/10">
-                      <Avatar
-                        name={imp.mostLoser.participant.name}
-                        url={resolveParticipantAvatar(imp.mostLoser.participant)}
-                        size="sm"
-                      />
-                      <div className="min-w-0">
-                        <span className="inline-flex items-center gap-1 text-[10px] font-black tracking-wider text-rose-700 uppercase dark:text-rose-300">
-                          <TrendingDown className="h-3 w-3" />
-                          <span>Factor Riesgo</span>
-                        </span>
-                        <p className="mt-1 text-xs leading-snug text-slate-800 dark:text-slate-200">
-                          En <strong>{imp.category}</strong>, si tu equipo tiene a{' '}
-                          <strong>{imp.mostLoser.participant.name}</strong>, tiene un{' '}
-                          <strong className="text-rose-700 dark:text-rose-400">
-                            {imp.mostLoser.lossPct}%
-                          </strong>{' '}
-                          de posibilidades de <strong>perder</strong> ({imp.mostLoser.losses}P de{' '}
-                          {imp.mostLoser.pj} PJ).
-                        </p>
-                      </div>
-                    </div>
-                  )}
+                  {/* Posibilidad de NO ganar */}
+                  <ImpactMiniCard
+                    icon={TrendingDown}
+                    badge="Factor Riesgo (No Ganar)"
+                    containerClass="border-rose-200/80 bg-rose-50/60 dark:border-rose-500/30 dark:bg-rose-500/10 classic:border-[#D46F4D]/50 classic:bg-[#EFE2CC]/75"
+                    badgeTextClass="text-rose-700 dark:text-rose-400 classic:text-[#9E2A2B]"
+                    leaders={imp.winlessLeaders}
+                  >
+                    En <strong>{imp.category}</strong>, si tu equipo tiene a{' '}
+                    <strong>{formatNamesList(imp.winlessLeaders)}</strong>, tiene un{' '}
+                    <strong className="text-rose-700 dark:text-rose-400 classic:text-[#9E2A2B]">
+                      {imp.winlessLeaders[0]?.winlessPct}%
+                    </strong>{' '}
+                    de posibilidades de <strong>no ganar</strong>.
+                  </ImpactMiniCard>
 
-                  {imp.mostDrawer && (
-                    <div className="flex items-start gap-2.5 rounded-xl border border-sky-200/80 bg-sky-50/60 p-3 dark:border-sky-500/30 dark:bg-sky-500/10">
-                      <Avatar
-                        name={imp.mostDrawer.participant.name}
-                        url={resolveParticipantAvatar(imp.mostDrawer.participant)}
-                        size="sm"
-                      />
-                      <div className="min-w-0">
-                        <span className="inline-flex items-center gap-1 text-[10px] font-black tracking-wider text-sky-700 uppercase dark:text-sky-300">
-                          <Handshake className="h-3 w-3" />
-                          <span>Abonado al Empate</span>
-                        </span>
-                        <p className="mt-1 text-xs leading-snug text-slate-800 dark:text-slate-200">
-                          En <strong>{imp.category}</strong>, si tu equipo tiene a{' '}
-                          <strong>{imp.mostDrawer.participant.name}</strong>, tiene un{' '}
-                          <strong className="text-sky-700 dark:text-sky-300">
-                            {imp.mostDrawer.drawPct}%
-                          </strong>{' '}
-                          de posibilidades de <strong>empatar</strong> ({imp.mostDrawer.draws}E de{' '}
-                          {imp.mostDrawer.pj} PJ).
-                        </p>
-                      </div>
-                    </div>
-                  )}
+                  {/* Portento Ofensivo (más goles a favor) */}
+                  <ImpactMiniCard
+                    icon={Flame}
+                    badge="Portento Ofensivo"
+                    containerClass="border-amber-200/80 bg-amber-50/60 dark:border-amber-500/30 dark:bg-amber-500/10 classic:border-[#D9A441]/60 classic:bg-[#EFE2CC]/75"
+                    badgeTextClass="text-amber-800 dark:text-amber-300 classic:text-[#7D5310]"
+                    leaders={imp.bestOffenseLeaders}
+                  >
+                    Con <strong>{formatNamesList(imp.bestOffenseLeaders)}</strong>, tu equipo
+                    convierte más goles: promedio{' '}
+                    <strong className="font-mono">
+                      {imp.bestOffenseLeaders[0]?.avgTeamGf}
+                    </strong>{' '}
+                    GF por partido.
+                  </ImpactMiniCard>
+
+                  {/* Menor producción ofensiva */}
+                  <ImpactMiniCard
+                    icon={Zap}
+                    badge="Sequía Ofensiva"
+                    containerClass="border-slate-200/90 bg-slate-50/80 dark:border-white/10 dark:bg-white/[0.04] classic:border-[#1E4638]/25 classic:bg-[#EFE2CC]/55"
+                    badgeTextClass="text-slate-600 dark:text-slate-300 classic:text-[#4C6B5E]"
+                    leaders={imp.worstOffenseLeaders}
+                  >
+                    Con <strong>{formatNamesList(imp.worstOffenseLeaders)}</strong>, tu equipo
+                    convierte menos goles: promedio{' '}
+                    <strong className="font-mono">
+                      {imp.worstOffenseLeaders[0]?.avgTeamGf}
+                    </strong>{' '}
+                    GF por partido.
+                  </ImpactMiniCard>
+
+                  {/* Portento Defensivo (menos goles en contra) */}
+                  <ImpactMiniCard
+                    icon={Shield}
+                    badge="Portento Defensivo"
+                    containerClass="border-sky-200/80 bg-sky-50/60 dark:border-sky-500/30 dark:bg-sky-500/10 classic:border-[#1E4638]/30 classic:bg-[#EFE2CC]/75"
+                    badgeTextClass="text-sky-700 dark:text-sky-300 classic:text-[#1E4638]"
+                    leaders={imp.bestDefenseLeaders}
+                  >
+                    Con <strong>{formatNamesList(imp.bestDefenseLeaders)}</strong>, a tu equipo
+                    le hacen menos goles: promedio{' '}
+                    <strong className="font-mono">
+                      {imp.bestDefenseLeaders[0]?.avgTeamGc}
+                    </strong>{' '}
+                    GC por partido.
+                  </ImpactMiniCard>
+
+                  {/* Más goles en contra */}
+                  <ImpactMiniCard
+                    icon={ShieldAlert}
+                    badge="Arco Abierto (Más Goles en Contra)"
+                    containerClass="border-orange-200/80 bg-orange-50/60 dark:border-orange-500/30 dark:bg-orange-500/10 classic:border-[#D46F4D]/45 classic:bg-[#EFE2CC]/75"
+                    badgeTextClass="text-orange-700 dark:text-orange-300 classic:text-[#9E2A2B]"
+                    leaders={imp.worstDefenseLeaders}
+                  >
+                    Con <strong>{formatNamesList(imp.worstDefenseLeaders)}</strong>, a tu equipo
+                    le hacen más goles: promedio{' '}
+                    <strong className="font-mono">
+                      {imp.worstDefenseLeaders[0]?.avgTeamGc}
+                    </strong>{' '}
+                    GC por partido.
+                  </ImpactMiniCard>
                 </div>
               </div>
             ))}
