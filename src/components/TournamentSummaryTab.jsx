@@ -220,10 +220,15 @@ export default function TournamentSummaryTab({
       summary.unbeatenStreak ||
       summary.rollerCoaster ||
       summary.categoryGoalMachines?.length > 0 ||
+      summary.biggestMatchByCategory?.length > 0 ||
       summary.teamSubRecords?.bestAttackTeam ||
       summary.teamSubRecords?.mostConcededTeam ||
       summary.extraAwards?.mostTitles ||
-      summary.extraAwards?.biggestMatch
+      summary.extraAwards?.mostPodiums ||
+      summary.extraAwards?.bestAverage ||
+      summary.extraAwards?.bestMatchday ||
+      summary.extraAwards?.biggestMatch ||
+      summary.categoryTeamImpact?.length > 0
   );
 
   return (
@@ -423,7 +428,7 @@ export default function TournamentSummaryTab({
             />
           )}
 
-          {/* Máquinas de Goles por Categoría (Custom) */}
+          {/* Máquinas de Goles por Categoría (desde tabla de goleadores individual) */}
           {summary.categoryGoalMachines?.map((gm, idx) => (
             <AwardCard
               key={`gm-${gm.category}`}
@@ -437,7 +442,7 @@ export default function TournamentSummaryTab({
             />
           ))}
 
-          {/* Récords de Equipos puntuales en Subtorneos (Custom) */}
+          {/* Récords de Equipos puntuales en Subtorneos */}
           {summary.teamSubRecords?.bestAttackTeam && (
             <AwardCard
               icon={Flame}
@@ -487,21 +492,37 @@ export default function TournamentSummaryTab({
             />
           )}
 
-          {summary.extraAwards?.biggestMatch && (
-            <AwardCard
-              icon={Zap}
-              accentClass="border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300"
-              badgeText="Mayor Goleada Interna"
-              titleOverride={`${summary.extraAwards.biggestMatch.winnerName} ${summary.extraAwards.biggestMatch.winnerScore} - ${summary.extraAwards.biggestMatch.loserScore} ${summary.extraAwards.biggestMatch.loserName}`}
-              headline={`Diferencia de +${summary.extraAwards.biggestMatch.margin}`}
-              detail={`En "${summary.extraAwards.biggestMatch.subName}"${
-                summary.extraAwards.biggestMatch.matchdayName
-                  ? ` (${summary.extraAwards.biggestMatch.matchdayName})`
-                  : ''
-              }`}
-              delay={0.18}
-            />
-          )}
+          {/* Mayor Goleada por Categoría (Custom) */}
+          {summary.biggestMatchByCategory?.length > 0
+            ? summary.biggestMatchByCategory.map((bm, idx) => (
+                <AwardCard
+                  key={`bm-${bm.category}`}
+                  icon={Zap}
+                  accentClass="border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300"
+                  badgeText={`Mayor Goleada · ${bm.category}`}
+                  titleOverride={`${bm.winnerName} ${bm.winnerScore} - ${bm.loserScore} ${bm.loserName}`}
+                  headline={`Diferencia de +${bm.margin}`}
+                  detail={`En "${bm.subName}"${
+                    bm.matchdayName ? ` (${bm.matchdayName})` : ''
+                  }`}
+                  delay={0.18 + idx * 0.02}
+                />
+              ))
+            : summary.extraAwards?.biggestMatch && (
+                <AwardCard
+                  icon={Zap}
+                  accentClass="border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300"
+                  badgeText="Mayor Goleada Interna"
+                  titleOverride={`${summary.extraAwards.biggestMatch.winnerName} ${summary.extraAwards.biggestMatch.winnerScore} - ${summary.extraAwards.biggestMatch.loserScore} ${summary.extraAwards.biggestMatch.loserName}`}
+                  headline={`Diferencia de +${summary.extraAwards.biggestMatch.margin}`}
+                  detail={`En "${summary.extraAwards.biggestMatch.subName}"${
+                    summary.extraAwards.biggestMatch.matchdayName
+                      ? ` (${summary.extraAwards.biggestMatch.matchdayName})`
+                      : ''
+                  }`}
+                  delay={0.18}
+                />
+              )}
 
           {summary.extraAwards?.highestScoringMatch && (
             <AwardCard

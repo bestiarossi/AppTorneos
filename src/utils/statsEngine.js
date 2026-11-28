@@ -1,5 +1,8 @@
 import { resolveParticipantAvatar } from './avatarUpload';
-import { computeCustomGeneralStandings } from './customTournamentEngine';
+import {
+  computeCustomGeneralStandings,
+  getSubtournamentCategory,
+} from './customTournamentEngine';
 import {
   computeGroupStageStandings,
   computeKnockoutSummary,
@@ -71,6 +74,7 @@ export function computeTournamentSummary({
   subEntries = [],
   subEntryMembers = [],
   subMatches = [],
+  subPlayerStats = [],
 }) {
   if (!tournament || participants.length === 0) {
     return {
@@ -84,6 +88,18 @@ export function computeTournamentSummary({
       sieveDefense: null,
       unbeatenStreak: null,
       rollerCoaster: null,
+      categoryGoalMachines: [],
+      biggestMatchByCategory: [],
+      teamSubRecords: { bestAttackTeam: null, mostConcededTeam: null },
+      categoryTeamImpact: [],
+      extraAwards: {
+        mostTitles: null,
+        mostPodiums: null,
+        bestAverage: null,
+        bestMatchday: null,
+        biggestMatch: null,
+        highestScoringMatch: null,
+      },
       progressLabel: 'Sin actividad aún',
     };
   }
@@ -120,6 +136,11 @@ export function computeTournamentSummary({
       bestUnbeatenStreak: 0,
       currentUnbeatenStreak: 0,
       subRanks: [],
+      // Acumuladores propios para torneos custom (no dependen de computeCustomGeneralStandings)
+      customTotalPoints: 0,
+      customCompletedSubs: 0,
+      customFirstPlaces: 0,
+      customPodiums: 0,
     });
   });
 
@@ -162,6 +183,14 @@ export function computeTournamentSummary({
   }
 
   let completedMatchesTotal = 0;
+  let biggestMatch = null;
+  let highestScoringMatch = null;
+  const biggestMatchByCatMap = new Map(); // catKey -> { category, winnerName, ... }
+
+  // Para premios de equipo puntual en subtorneos (ej: récord de goles / más goleado)
+  const teamEntryGoalStats = new Map(); // entryId -> { entry, sub, md, gf, gc, pj }
+  // Para impacto individual en equipos por categoría
+  const catTeamImpactMap = new Map();
 
   if (format === 'custom') {
     const orderedSubMatches = buildChronologicalCustomMatches(
@@ -181,10 +210,130 @@ export function computeTournamentSummary({
       const outcome = resolveMatchOutcome(adapted);
       if (!outcome) return;
 
+      const sub = subMap.get(m.subtournament_id);
+      const md = sub ? matchdayMap.get(sub.matchday_id) : null;
       const entryA = entryMap.get(m.entry_a_id);
       const entryB = entryMap.get(m.entry_b_id);
       const idsA = getParticipantIdsForEntry(entryA, membersByEntryId);
       const idsB = getParticipantIdsForEntry(entryB, membersByEntryId);
+      // Detección robusta de subtorneo por equipos (soporta flag o múltiples integrantes)
+      const isTeamSub =
+        Boolean(sub?.config?.is_team_based) ||
+        idsA.length > 1 ||
+        idsB.length > 1;
+      const catName = (sub && getSubtournamentCategory(sub)) || 'General';
+      const catKey = catName.toLowerCase();
+
+      if (outcome.hasScores && entryA && entryB && sub) {
+        const sum = outcome.scoreA + outcome.scoreB;
+        const margin = Math.abs(outcome.scoreA - outcome.scoreB);
+
+        if (sum > 0 && (!highestScoringMatch || sum > highestScoringMatch.total)) {
+          highestScoringMatch = {
+            subName: sub.name,
+            matchdayName: md?.name || '',
+            category: catName,
+            nameA: entryA.entry_name,
+            nameB: entryB.entry_name,
+            scoreA: outcome.scoreA,
+            scoreB: outcome.scoreB,
+            total: sum,
+          };
+        }
+
+        if (margin > 0) {
+          const aWonScore = outcome.scoreA > outcome.scoreB;
+          const candidate = {
+            category: catName,
+            subName: sub.name,
+            matchdayName: md?.name || '',
+            winnerName: aWonScore ? entryA.entry_name : entryB.entry_name,
+            loserName: aWonScore ? entryB.entry_name : entryA.entry_name,
+            winnerScore: aWonScore ? outcome.scoreA : outcome.scoreB,
+            loserScore: aWonScore ? outcome.scoreB : outcome.scoreA,
+            margin,
+            total: sum,
+          };
+
+          if (
+            !biggestMatch ||
+            margin > biggestMatch.margin ||
+            (margin === biggestMatch.margin && sum > biggestMatch.total)
+          ) {
+            biggestMatch = candidate;
+          }
+
+          const prevCatBest = biggestMatchByCatMap.get(catKey);
+          if (
+            !prevCatBest ||
+            margin > prevCatBest.margin ||
+            (margin === prevCatBest.margin && sum > prevCatBest.total)
+          ) {
+            biggestMatchByCatMap.set(catKey, candidate);
+          }
+        }
+
+        if (isTeamSub) {
+          [
+            { entry: entryA, gf: outcome.scoreA, gc: outcome.scoreB },
+            { entry: entryB, gf: outcome.scoreB, gc: outcome.scoreA },
+          ].forEach(({ entry, gf, gc }) => {
+            if (!teamEntryGoalStats.has(entry.id)) {
+              teamEntryGoalStats.set(entry.id, {
+                entry,
+                sub,
+                md,
+                gf: 0,
+                gc: 0,
+                pj: 0,
+              });
+            }
+            const rec = teamEntryGoalStats.get(entry.id);
+            rec.gf += gf;
+            rec.gc += gc;
+            rec.pj += 1;
+          });
+        }
+      }
+
+      const aWon = !outcome.isDraw && outcome.winnerId === m.entry_a_id;
+      const bWon = !outcome.isDraw && outcome.winnerId === m.entry_b_id;
+
+      // Impacto individual en equipos por categoría
+      if (isTeamSub && sub) {
+        if (!catTeamImpactMap.has(catKey)) {
+          catTeamImpactMap.set(catKey, {
+            key: catKey,
+            name: catName,
+            playerMap: new Map(),
+          });
+        }
+        const bucket = catTeamImpactMap.get(catKey);
+
+        const applyTeamImpact = (ids, res) => {
+          ids.forEach((pid) => {
+            const participant = participantMap.get(pid);
+            if (!participant) return;
+            if (!bucket.playerMap.has(pid)) {
+              bucket.playerMap.set(pid, {
+                participant,
+                pj: 0,
+                wins: 0,
+                draws: 0,
+                losses: 0,
+              });
+            }
+            const rec = bucket.playerMap.get(pid);
+            rec.pj += 1;
+            if (res === 'W') rec.wins += 1;
+            else if (res === 'D') rec.draws += 1;
+            else rec.losses += 1;
+          });
+        };
+
+        applyTeamImpact(idsA, outcome.isDraw ? 'D' : aWon ? 'W' : 'L');
+        applyTeamImpact(idsB, outcome.isDraw ? 'D' : bWon ? 'W' : 'L');
+      }
 
       const applySideStats = (ids, isWinner, isDraw, gfVal, gcVal) => {
         ids.forEach((pid) => {
@@ -211,9 +360,6 @@ export function computeTournamentSummary({
           }
         });
       };
-
-      const aWon = !outcome.isDraw && outcome.winnerId === m.entry_a_id;
-      const bWon = !outcome.isDraw && outcome.winnerId === m.entry_b_id;
 
       applySideStats(idsA, aWon, outcome.isDraw, outcome.scoreA ?? 0, outcome.scoreB ?? 0);
       applySideStats(idsB, bWon, outcome.isDraw, outcome.scoreB ?? 0, outcome.scoreA ?? 0);
@@ -312,9 +458,80 @@ export function computeTournamentSummary({
 
   let podium = [];
   let progressLabel = '';
+  const biggestMatchByCategory = Array.from(biggestMatchByCatMap.values()).sort(
+    (a, b) => a.category.localeCompare(b.category, 'es')
+  );
+
+  let extraAwards = {
+    mostTitles: null,
+    mostPodiums: null,
+    bestAverage: null,
+    bestMatchday: null,
+    biggestMatch,
+    highestScoringMatch,
+  };
+
+  let mvp = null;
+  let woodenSpoon = null;
+  let rollerCoaster = null;
 
   if (format === 'custom') {
     const completedSubs = subtournaments.filter((s) => s.status === 'completed');
+    const completedSubMap = new Map(completedSubs.map((s) => [s.id, s]));
+
+    const entryCountBySub = new Map();
+    subEntries.forEach((e) => {
+      entryCountBySub.set(
+        e.subtournament_id,
+        (entryCountBySub.get(e.subtournament_id) || 0) + 1
+      );
+    });
+
+    const singleSubPerformances = [];
+
+    subEntries.forEach((entry) => {
+      const sub = completedSubMap.get(entry.subtournament_id);
+      if (!sub) return;
+      const md = matchdayMap.get(sub.matchday_id);
+      const totalInSub = entryCountBySub.get(sub.id) || 1;
+      const pts = Number(entry.points_awarded || 0);
+      const rank = entry.final_rank ?? null;
+      const memberIds = getParticipantIdsForEntry(entry, membersByEntryId);
+
+      memberIds.forEach((pid) => {
+        const participant = participantMap.get(pid);
+        if (!participant) return;
+
+        const st = pStats.get(pid);
+        if (st) {
+          st.customTotalPoints += pts;
+          st.customCompletedSubs += 1;
+          if (rank === 1) st.customFirstPlaces += 1;
+          if (rank !== null && rank <= 3) st.customPodiums += 1;
+          if (rank !== null) {
+            st.subRanks.push({
+              subName: sub.name,
+              matchdayName: md?.name || 'Jornada',
+              rank,
+              totalInSub,
+              points: pts,
+            });
+          }
+        }
+
+        singleSubPerformances.push({
+          participant,
+          subName: sub.name,
+          matchdayName: md?.name || 'Jornada',
+          points: pts,
+          rank,
+          totalInSub,
+          entryName: entry.entry_name,
+          isTeamBased: Boolean(sub.config?.is_team_based) || memberIds.length > 1,
+        });
+      });
+    });
+
     const generalRows = computeCustomGeneralStandings(
       participants,
       customMatchdays,
@@ -327,15 +544,197 @@ export function computeTournamentSummary({
       podium = generalRows
         .filter((r) => r.totalPoints > 0 || completedSubs.length > 0)
         .slice(0, 3)
-        .map((r, idx) => ({
-          place: idx + 1,
-          participant: r.participant,
-          metric: `${formatPts(r.totalPoints)} pts`,
-          subtext: `${r.firstPlaces} ${r.firstPlaces === 1 ? 'título' : 'títulos'} · ${r.podiums} podios`,
-        }));
+        .map((r, idx) => {
+          const st = pStats.get(r.participant.id);
+          const titles = st?.customFirstPlaces || 0;
+          const pods = st?.customPodiums || 0;
+          return {
+            place: idx + 1,
+            participant: r.participant,
+            metric: `${formatPts(r.totalPoints)} pts`,
+            subtext: `${titles} ${titles === 1 ? 'título' : 'títulos'} · ${pods} podios`,
+          };
+        });
+
+      // Más subtorneos ganados (1.º)
+      const mostTitlesSt = [...allStatsList]
+        .filter((s) => s.customFirstPlaces > 0)
+        .sort(
+          (a, b) =>
+            b.customFirstPlaces - a.customFirstPlaces ||
+            b.customTotalPoints - a.customTotalPoints
+        )[0];
+      if (mostTitlesSt) {
+        extraAwards.mostTitles = {
+          participant: mostTitlesSt.participant,
+          headline: `${mostTitlesSt.customFirstPlaces} ${
+            mostTitlesSt.customFirstPlaces === 1
+              ? 'subtorneo ganado'
+              : 'subtorneos ganados'
+          }`,
+          detail: `${formatPts(mostTitlesSt.customTotalPoints)} pts totales acumulados`,
+        };
+      }
+
+      // Más podios (Top 3)
+      const mostPodiumsSt = [...allStatsList]
+        .filter((s) => s.customPodiums > 0)
+        .sort(
+          (a, b) =>
+            b.customPodiums - a.customPodiums ||
+            b.customTotalPoints - a.customTotalPoints
+        )[0];
+      if (mostPodiumsSt) {
+        extraAwards.mostPodiums = {
+          participant: mostPodiumsSt.participant,
+          headline: `${mostPodiumsSt.customPodiums} ${
+            mostPodiumsSt.customPodiums === 1 ? 'podio (Top 3)' : 'podios (Top 3)'
+          }`,
+          detail: `En ${mostPodiumsSt.customCompletedSubs} subtorneos finalizados`,
+        };
+      }
+
+      // Mejor promedio por subtorneo
+      const bestAvgSt = [...allStatsList]
+        .filter((s) => s.customCompletedSubs > 0 && s.customTotalPoints > 0)
+        .map((s) => ({
+          ...s,
+          avg: Number((s.customTotalPoints / s.customCompletedSubs).toFixed(2)),
+        }))
+        .sort(
+          (a, b) =>
+            b.avg - a.avg || b.customCompletedSubs - a.customCompletedSubs
+        )[0];
+      if (bestAvgSt) {
+        extraAwards.bestAverage = {
+          participant: bestAvgSt.participant,
+          headline: `${bestAvgSt.avg} pts por subtorneo`,
+          detail: `${formatPts(bestAvgSt.customTotalPoints)} pts en ${bestAvgSt.customCompletedSubs} participaciones`,
+        };
+      }
+
+      // Mejor jornada individual
+      let bestMd = null;
+      generalRows.forEach((r) => {
+        customMatchdays.forEach((md) => {
+          const info = r.matchdayPoints.get(md.id);
+          if (info?.participated && info.points > 0) {
+            if (!bestMd || info.points > bestMd.points) {
+              bestMd = {
+                participant: r.participant,
+                points: info.points,
+                matchdayName: md.name,
+              };
+            }
+          }
+        });
+      });
+      if (bestMd) {
+        extraAwards.bestMatchday = {
+          participant: bestMd.participant,
+          headline: `+${formatPts(bestMd.points)} pts en ${bestMd.matchdayName}`,
+          detail: 'Mejor cosecha individual en una sola jornada',
+        };
+      }
     }
 
     progressLabel = `${completedSubs.length} de ${subtournaments.length} subtorneos finalizados`;
+
+    if (singleSubPerformances.length > 0) {
+      const bestPerf = [...singleSubPerformances].sort((a, b) => {
+        if (b.points !== a.points) return b.points - a.points;
+        const rA = a.rank ?? 999;
+        const rB = b.rank ?? 999;
+        if (rA !== rB) return rA - rB;
+        return b.totalInSub - a.totalInSub;
+      })[0];
+
+      if (bestPerf && (bestPerf.points > 0 || bestPerf.rank === 1)) {
+        mvp = {
+          participant: bestPerf.participant,
+          headline: `${formatPts(bestPerf.points)} pts en "${bestPerf.subName}"`,
+          detail: `${bestPerf.matchdayName} · ${
+            bestPerf.rank
+              ? `${bestPerf.rank}.º puesto de ${bestPerf.totalInSub}`
+              : 'Subtorneo finalizado'
+          }${bestPerf.isTeamBased ? ` (${bestPerf.entryName})` : ''}`,
+        };
+      }
+
+      const worstPerf = [...singleSubPerformances].sort((a, b) => {
+        if (a.points !== b.points) return a.points - b.points;
+        const relA = a.rank ? a.rank / a.totalInSub : 0;
+        const relB = b.rank ? b.rank / b.totalInSub : 0;
+        if (relB !== relA) return relB - relA;
+        return (b.rank ?? 0) - (a.rank ?? 0);
+      })[0];
+
+      if (worstPerf && singleSubPerformances.length > 1) {
+        woodenSpoon = {
+          participant: worstPerf.participant,
+          headline: `${
+            worstPerf.rank
+              ? `${worstPerf.rank}.º de ${worstPerf.totalInSub}`
+              : `${formatPts(worstPerf.points)} pts`
+          } en "${worstPerf.subName}"`,
+          detail: `${formatPts(worstPerf.points)} pts · ¡Alguien tenía que cuidar la tabla desde abajo!`,
+        };
+      }
+    }
+
+    if (!mvp) {
+      const activePlayer = [...allStatsList]
+        .filter((s) => s.pj > 0)
+        .sort((a, b) => {
+          const effA = a.pts / (a.pj * 3);
+          const effB = b.pts / (b.pj * 3);
+          if (effB !== effA) return effB - effA;
+          return b.pts - a.pts;
+        })[0];
+
+      if (activePlayer) {
+        const effPct = Math.round((activePlayer.pts / (activePlayer.pj * 3)) * 100);
+        mvp = {
+          participant: activePlayer.participant,
+          headline: `${effPct}% de efectividad`,
+          detail: `${activePlayer.pg}G-${activePlayer.pe}E-${activePlayer.pp}P en cruces internos`,
+        };
+      }
+    }
+
+    const irregularCandidates = allStatsList
+      .filter((st) => st.subRanks.length >= 2)
+      .map((st) => {
+        const ranks = st.subRanks.map((r) => r.rank);
+        const mean = ranks.reduce((acc, r) => acc + r, 0) / ranks.length;
+        const variance =
+          ranks.reduce((acc, r) => acc + (r - mean) ** 2, 0) / ranks.length;
+        const minRank = Math.min(...ranks);
+        const maxRank = Math.max(...ranks);
+        return {
+          participant: st.participant,
+          variance,
+          spread: maxRank - minRank,
+          minRank,
+          maxRank,
+          count: ranks.length,
+        };
+      })
+      .filter((c) => c.spread > 0 && c.variance > 0)
+      .sort((a, b) => {
+        if (b.variance !== a.variance) return b.variance - a.variance;
+        if (b.spread !== a.spread) return b.spread - a.spread;
+        return b.count - a.count;
+      });
+
+    if (irregularCandidates.length > 0) {
+      const rc = irregularCandidates[0];
+      rollerCoaster = {
+        participant: rc.participant,
+        headline: `Del ${rc.minRank}.º al ${rc.maxRank}.º puesto`,
+        detail: `Varianza ${rc.variance.toFixed(1)} en ${rc.count} subtorneos · ¡Impredecible!`,
+      };
+    }
   } else if (format === 'league') {
     const rows = computeLeagueStandings(participants, matches);
     const playedAny = rows.some((r) => r.pj > 0);
@@ -436,179 +835,7 @@ export function computeTournamentSummary({
     progressLabel = `${ls.stillStanding.length} en pie de ${participants.length} jugadores`;
   }
 
-  let mvp = null;
-  let woodenSpoon = null;
-  let rollerCoaster = null;
-
-  if (format === 'custom') {
-    const completedSubs = subtournaments.filter((s) => s.status === 'completed');
-    const completedSubMap = new Map(completedSubs.map((s) => [s.id, s]));
-
-    const entryCountBySub = new Map();
-    subEntries.forEach((e) => {
-      entryCountBySub.set(
-        e.subtournament_id,
-        (entryCountBySub.get(e.subtournament_id) || 0) + 1
-      );
-    });
-
-    const singleSubPerformances = [];
-
-    subEntries.forEach((entry) => {
-      const sub = completedSubMap.get(entry.subtournament_id);
-      if (!sub) return;
-      const md = matchdayMap.get(sub.matchday_id);
-      const totalInSub = entryCountBySub.get(sub.id) || 1;
-      const pts = Number(entry.points_awarded || 0);
-      const rank = entry.final_rank ?? null;
-      const memberIds = getParticipantIdsForEntry(entry, membersByEntryId);
-
-      memberIds.forEach((pid) => {
-        const participant = participantMap.get(pid);
-        if (!participant) return;
-
-        if (rank !== null) {
-          const st = pStats.get(pid);
-          if (st) {
-            st.subRanks.push({
-              subName: sub.name,
-              matchdayName: md?.name || 'Jornada',
-              rank,
-              totalInSub,
-              points: pts,
-            });
-          }
-        }
-
-        singleSubPerformances.push({
-          participant,
-          subName: sub.name,
-          matchdayName: md?.name || 'Jornada',
-          points: pts,
-          rank,
-          totalInSub,
-          entryName: entry.entry_name,
-          isTeamBased: Boolean(sub.config?.is_team_based),
-        });
-      });
-    });
-
-    if (singleSubPerformances.length > 0) {
-      const bestPerf = [...singleSubPerformances].sort((a, b) => {
-        if (b.points !== a.points) return b.points - a.points;
-        const rA = a.rank ?? 999;
-        const rB = b.rank ?? 999;
-        if (rA !== rB) return rA - rB;
-        return b.totalInSub - a.totalInSub;
-      })[0];
-
-      if (bestPerf && (bestPerf.points > 0 || bestPerf.rank === 1)) {
-        mvp = {
-          participant: bestPerf.participant,
-          headline: `${formatPts(bestPerf.points)} pts en "${bestPerf.subName}"`,
-          detail: `${bestPerf.matchdayName} · ${
-            bestPerf.rank ? `${bestPerf.rank}.º puesto de ${bestPerf.totalInSub}` : 'Subtorneo finalizado'
-          }${bestPerf.isTeamBased ? ` (${bestPerf.entryName})` : ''}`,
-        };
-      }
-
-      const worstPerf = [...singleSubPerformances].sort((a, b) => {
-        if (a.points !== b.points) return a.points - b.points;
-        const relA = a.rank ? a.rank / a.totalInSub : 0;
-        const relB = b.rank ? b.rank / b.totalInSub : 0;
-        if (relB !== relA) return relB - relA;
-        return (b.rank ?? 0) - (a.rank ?? 0);
-      })[0];
-
-      if (worstPerf && singleSubPerformances.length > 1) {
-        woodenSpoon = {
-          participant: worstPerf.participant,
-          headline: `${
-            worstPerf.rank
-              ? `${worstPerf.rank}.º de ${worstPerf.totalInSub}`
-              : `${formatPts(worstPerf.points)} pts`
-          } en "${worstPerf.subName}"`,
-          detail: `${formatPts(worstPerf.points)} pts · ¡Alguien tenía que cuidar la tabla desde abajo!`,
-        };
-      }
-    }
-
-    if (!mvp) {
-      const activePlayer = [...allStatsList]
-        .filter((s) => s.pj > 0)
-        .sort((a, b) => {
-          const effA = a.pts / (a.pj * 3);
-          const effB = b.pts / (b.pj * 3);
-          if (effB !== effA) return effB - effA;
-          return b.pts - a.pts;
-        })[0];
-
-      if (activePlayer) {
-        const effPct = Math.round((activePlayer.pts / (activePlayer.pj * 3)) * 100);
-        mvp = {
-          participant: activePlayer.participant,
-          headline: `${effPct}% de efectividad`,
-          detail: `${activePlayer.pg}G-${activePlayer.pe}E-${activePlayer.pp}P en cruces internos`,
-        };
-      }
-    }
-
-    const irregularCandidates = allStatsList
-      .filter((st) => st.subRanks.length >= 2)
-      .map((st) => {
-        const ranks = st.subRanks.map((r) => r.rank);
-        const mean = ranks.reduce((acc, r) => acc + r, 0) / ranks.length;
-        const variance =
-          ranks.reduce((acc, r) => acc + (r - mean) ** 2, 0) / ranks.length;
-        const minRank = Math.min(...ranks);
-        const maxRank = Math.max(...ranks);
-        return {
-          participant: st.participant,
-          variance,
-          spread: maxRank - minRank,
-          minRank,
-          maxRank,
-          count: ranks.length,
-        };
-      })
-      .filter((c) => c.spread > 0 && c.variance > 0)
-      .sort((a, b) => {
-        if (b.variance !== a.variance) return b.variance - a.variance;
-        if (b.spread !== a.spread) return b.spread - a.spread;
-        return b.count - a.count;
-      });
-
-    if (irregularCandidates.length > 0) {
-      const rc = irregularCandidates[0];
-      rollerCoaster = {
-        participant: rc.participant,
-        headline: `Del ${rc.minRank}.º al ${rc.maxRank}.º puesto`,
-        detail: `Varianza ${rc.variance.toFixed(1)} en ${rc.count} subtorneos · ¡Impredecible!`,
-      };
-    }
-  } else if (format === 'last_standing') {
-    const ls = computeLastStandingStandings(participants, eliminations);
-    if (ls.champion) {
-      mvp = {
-        participant: ls.champion,
-        headline: 'Superviviente absoluto',
-        detail: 'Ganó el mano a mano definitivo sin caer nunca',
-      };
-    }
-    const sortedElims = [...(eliminations || [])].sort(
-      (a, b) => a.elimination_order - b.elimination_order
-    );
-    if (sortedElims[0]) {
-      const firstOut = participantMap.get(sortedElims[0].participant_id);
-      if (firstOut) {
-        woodenSpoon = {
-          participant: firstOut,
-          headline: 'Primer eliminado (#1)',
-          detail: 'Apenas alcanzó a acomodarse en la silla y ya quedó afuera',
-        };
-      }
-    }
-  } else {
+  if (format !== 'custom' && format !== 'last_standing') {
     const playersPlayed = allStatsList.filter((s) => s.pj > 0);
     if (playersPlayed.length > 0) {
       const best = [...playersPlayed].sort((a, b) => {
@@ -616,7 +843,7 @@ export function computeTournamentSummary({
         const effB = b.pts / (b.pj * 3);
         if (effB !== effA) return effB - effA;
         if (b.pts !== a.pts) return b.pts - a.pts;
-        return (b.gf - b.gc) - (a.gf - a.gc);
+        return b.gf - b.gc - (a.gf - a.gc);
       })[0];
 
       const bestEff = Math.round((best.pts / (best.pj * 3)) * 100);
@@ -632,7 +859,7 @@ export function computeTournamentSummary({
           const effB = b.pts / (b.pj * 3);
           if (effA !== effB) return effA - effB;
           if (a.pts !== b.pts) return a.pts - b.pts;
-          return (a.gf - a.gc) - (b.gf - b.gc);
+          return a.gf - a.gc - (b.gf - b.gc);
         })[0];
 
         if (worst.participant.id !== best.participant.id) {
@@ -674,6 +901,28 @@ export function computeTournamentSummary({
             rc.minM > 0 ? `+${rc.minM}` : rc.minM
           } de diferencia`,
           detail: 'Un día golea, al otro sufre · Montaña rusa emocional',
+        };
+      }
+    }
+  } else if (format === 'last_standing') {
+    const ls = computeLastStandingStandings(participants, eliminations);
+    if (ls.champion) {
+      mvp = {
+        participant: ls.champion,
+        headline: 'Superviviente absoluto',
+        detail: 'Ganó el mano a mano definitivo sin caer nunca',
+      };
+    }
+    const sortedElims = [...(eliminations || [])].sort(
+      (a, b) => a.elimination_order - b.elimination_order
+    );
+    if (sortedElims[0]) {
+      const firstOut = participantMap.get(sortedElims[0].participant_id);
+      if (firstOut) {
+        woodenSpoon = {
+          participant: firstOut,
+          headline: 'Primer eliminado (#1)',
+          detail: 'Apenas alcanzó a acomodarse en la silla y ya quedó afuera',
         };
       }
     }
@@ -804,42 +1053,183 @@ export function computeTournamentSummary({
       }
     : null;
 
-  const scoredPlayers = allStatsList.filter((s) => s.scoredMatches > 0);
+  // Para torneos estándar mantenemos Máquina de Goles y El Colador clásicos.
+  // Para torneos personalizados (custom), NO usamos los viejos (porque mezclan equipos):
+  // usamos Goleador individual por Categoría + Récords de Equipos puntuales + Impacto en Equipos.
   let goalMachine = null;
   let sieveDefense = null;
+  const categoryGoalMachines = [];
+  const teamSubRecords = { bestAttackTeam: null, mostConcededTeam: null };
+  const categoryTeamImpact = [];
 
-  if (scoredPlayers.length > 0) {
-    const topAttack = [...scoredPlayers]
-      .filter((s) => s.gf > 0)
-      .sort((a, b) => {
-        if (b.gf !== a.gf) return b.gf - a.gf;
-        return b.gf / b.scoredMatches - a.gf / a.scoredMatches;
-      })[0];
+  if (format !== 'custom') {
+    const scoredPlayers = allStatsList.filter((s) => s.scoredMatches > 0);
+    if (scoredPlayers.length > 0) {
+      const topAttack = [...scoredPlayers]
+        .filter((s) => s.gf > 0)
+        .sort((a, b) => {
+          if (b.gf !== a.gf) return b.gf - a.gf;
+          return b.gf / b.scoredMatches - a.gf / a.scoredMatches;
+        })[0];
 
-    if (topAttack) {
-      const avg = (topAttack.gf / topAttack.scoredMatches).toFixed(2);
-      goalMachine = {
-        participant: topAttack.participant,
-        headline: `${topAttack.gf} goles a favor`,
-        detail: `Promedio de ${avg} por partido en ${topAttack.scoredMatches} jugados`,
-      };
+      if (topAttack) {
+        const avg = (topAttack.gf / topAttack.scoredMatches).toFixed(2);
+        goalMachine = {
+          participant: topAttack.participant,
+          headline: `${topAttack.gf} goles a favor`,
+          detail: `Promedio de ${avg} por partido en ${topAttack.scoredMatches} jugados`,
+        };
+      }
+
+      const worstDefense = [...scoredPlayers]
+        .filter((s) => s.gc > 0)
+        .sort((a, b) => {
+          if (b.gc !== a.gc) return b.gc - a.gc;
+          return b.gc / b.scoredMatches - a.gc / a.scoredMatches;
+        })[0];
+
+      if (worstDefense) {
+        const avg = (worstDefense.gc / worstDefense.scoredMatches).toFixed(2);
+        sieveDefense = {
+          participant: worstDefense.participant,
+          headline: `${worstDefense.gc} goles recibidos`,
+          detail: `${avg} en contra por partido · ¡Hay que cerrar el arco!`,
+        };
+      }
+    }
+  } else {
+    // 1) Máquina de Goles por Categoría (desde tabla individual subtournament_player_stats)
+    const goalsByCat = new Map();
+    (subPlayerStats || []).forEach((row) => {
+      const sub = subMap.get(row.subtournament_id);
+      if (!sub) return;
+      const goals = Number(row.goals || 0);
+      if (goals <= 0) return;
+
+      const catName = getSubtournamentCategory(sub) || 'General';
+      const catKey = catName.toLowerCase();
+      if (!goalsByCat.has(catKey)) {
+        goalsByCat.set(catKey, { name: catName, players: new Map() });
+      }
+      const pKey = row.participant_id || `name:${row.player_name.toLowerCase()}`;
+      const bucket = goalsByCat.get(catKey).players;
+      if (!bucket.has(pKey)) {
+        const linked = row.participant_id
+          ? participantMap.get(row.participant_id)
+          : null;
+        bucket.set(pKey, {
+          participant: linked || { id: pKey, name: row.player_name },
+          goals: 0,
+        });
+      }
+      bucket.get(pKey).goals += goals;
+    });
+
+    goalsByCat.forEach((cat) => {
+      const top = Array.from(cat.players.values()).sort(
+        (a, b) => b.goals - a.goals
+      )[0];
+      if (top && top.goals > 0) {
+        categoryGoalMachines.push({
+          category: cat.name,
+          participant: top.participant,
+          goals: top.goals,
+          headline: `${top.goals} ${top.goals === 1 ? 'gol' : 'goles'} en ${cat.name}`,
+          detail: `Máximo goleador individual de la tabla de ${cat.name}`,
+        });
+      }
+    });
+
+    // 2) Récords de equipo puntual en un subtorneo (más goleador y más goleado)
+    const teamRecList = Array.from(teamEntryGoalStats.values()).filter(
+      (r) => r.pj > 0
+    );
+    if (teamRecList.length > 0) {
+      const topTeam = [...teamRecList]
+        .filter((r) => r.gf > 0)
+        .sort((a, b) => b.gf - a.gf || b.gf / b.pj - a.gf / a.pj)[0];
+      if (topTeam) {
+        const memberNames = getParticipantIdsForEntry(topTeam.entry, membersByEntryId)
+          .map((pid) => participantMap.get(pid)?.name)
+          .filter(Boolean);
+        teamSubRecords.bestAttackTeam = {
+          teamName: topTeam.entry.entry_name,
+          subName: topTeam.sub.name,
+          matchdayName: topTeam.md?.name || '',
+          goals: topTeam.gf,
+          pj: topTeam.pj,
+          membersText: memberNames.join(', '),
+          headline: `${topTeam.gf} goles a favor en ${topTeam.pj} PJ`,
+          detail: `Subtorneo "${topTeam.sub.name}"${
+            topTeam.md ? ` (${topTeam.md.name})` : ''
+          }${memberNames.length > 0 ? ` · ${memberNames.join(', ')}` : ''}`,
+        };
+      }
+
+      const worstTeam = [...teamRecList]
+        .filter((r) => r.gc > 0)
+        .sort((a, b) => b.gc - a.gc || b.gc / b.pj - a.gc / a.pj)[0];
+      if (worstTeam) {
+        const memberNames = getParticipantIdsForEntry(worstTeam.entry, membersByEntryId)
+          .map((pid) => participantMap.get(pid)?.name)
+          .filter(Boolean);
+        teamSubRecords.mostConcededTeam = {
+          teamName: worstTeam.entry.entry_name,
+          subName: worstTeam.sub.name,
+          matchdayName: worstTeam.md?.name || '',
+          goals: worstTeam.gc,
+          pj: worstTeam.pj,
+          membersText: memberNames.join(', '),
+          headline: `${worstTeam.gc} goles en contra en ${worstTeam.pj} PJ`,
+          detail: `Subtorneo "${worstTeam.sub.name}"${
+            worstTeam.md ? ` (${worstTeam.md.name})` : ''
+          }${memberNames.length > 0 ? ` · ${memberNames.join(', ')}` : ''}`,
+        };
+      }
     }
 
-    const worstDefense = [...scoredPlayers]
-      .filter((s) => s.gc > 0)
-      .sort((a, b) => {
-        if (b.gc !== a.gc) return b.gc - a.gc;
-        return b.gc / b.scoredMatches - a.gc / a.scoredMatches;
-      })[0];
+    // 3) Impacto individual en equipos por categoría (% perder / ganar / empatar)
+    catTeamImpactMap.forEach((bucket) => {
+      const list = Array.from(bucket.playerMap.values()).filter((p) => p.pj >= 1);
+      if (list.length === 0) return;
 
-    if (worstDefense) {
-      const avg = (worstDefense.gc / worstDefense.scoredMatches).toFixed(2);
-      sieveDefense = {
-        participant: worstDefense.participant,
-        headline: `${worstDefense.gc} goles recibidos`,
-        detail: `${avg} en contra por partido · ¡Hay que cerrar el arco!`,
-      };
-    }
+      const withRates = list.map((p) => ({
+        ...p,
+        winPct: Math.round((p.wins / p.pj) * 100),
+        lossPct: Math.round((p.losses / p.pj) * 100),
+        drawPct: Math.round((p.draws / p.pj) * 100),
+      }));
+
+      const mostLoser =
+        [...withRates]
+          .filter((p) => p.losses > 0)
+          .sort(
+            (a, b) => b.lossPct - a.lossPct || b.losses - a.losses || b.pj - a.pj
+          )[0] || null;
+
+      const mostWinner =
+        [...withRates]
+          .filter((p) => p.wins > 0)
+          .sort(
+            (a, b) => b.winPct - a.winPct || b.wins - a.wins || b.pj - a.pj
+          )[0] || null;
+
+      const mostDrawer =
+        [...withRates]
+          .filter((p) => p.draws > 0)
+          .sort(
+            (a, b) => b.drawPct - a.drawPct || b.draws - a.draws || b.pj - a.pj
+          )[0] || null;
+
+      if (mostLoser || mostWinner || mostDrawer) {
+        categoryTeamImpact.push({
+          category: bucket.name,
+          mostLoser,
+          mostWinner,
+          mostDrawer,
+        });
+      }
+    });
   }
 
   const streakLeader = [...allStatsList]
@@ -872,6 +1262,8 @@ export function computeTournamentSummary({
     podium.length > 0 ||
     Boolean(mvp) ||
     Boolean(woodenSpoon) ||
+    categoryGoalMachines.length > 0 ||
+    categoryTeamImpact.length > 0 ||
     (eliminations && eliminations.length > 0);
 
   return {
@@ -886,6 +1278,11 @@ export function computeTournamentSummary({
     sieveDefense,
     unbeatenStreak,
     rollerCoaster,
+    categoryGoalMachines,
+    biggestMatchByCategory,
+    teamSubRecords,
+    categoryTeamImpact,
+    extraAwards,
   };
 }
 
@@ -942,8 +1339,7 @@ export function computeQuickH2H({
       const bInSideA = idsA.includes(playerBId);
       const bInSideB = idsB.includes(playerBId);
 
-      const areOpponents =
-        (aInSideA && bInSideB) || (aInSideB && bInSideA);
+      const areOpponents = (aInSideA && bInSideB) || (aInSideB && bInSideA);
       if (!areOpponents) return;
 
       const adapted = {
@@ -1084,27 +1480,55 @@ export function buildTournamentSummaryWhatsAppText(tournament, summary) {
   if (summary.mvp) {
     awards.push(`⭐ *MVP:* ${summary.mvp.participant.name} (${summary.mvp.headline})`);
   }
-  if (summary.woodenSpoon) {
+  if (summary.extraAwards?.mostTitles) {
     awards.push(
-      `🥄 *Cuchara de Madera:* ${summary.woodenSpoon.participant.name} (${summary.woodenSpoon.headline})`
+      `👑 *Más Títulos:* ${summary.extraAwards.mostTitles.participant.name} (${summary.extraAwards.mostTitles.headline})`
     );
   }
-  if (summary.biggestDaddy) {
-    awards.push(`👶 *Mayor Paternidad:* ${summary.biggestDaddy.headline}`);
-  }
-  if (summary.drawKing) {
+  if (summary.extraAwards?.mostPodiums) {
     awards.push(
-      `🤝 *Abonado al Empate:* ${summary.drawKing.participant.name} (${summary.drawKing.headline})`
+      `🏅 *Más Podios:* ${summary.extraAwards.mostPodiums.participant.name} (${summary.extraAwards.mostPodiums.headline})`
     );
   }
-  if (summary.goalMachine) {
+  if (summary.extraAwards?.bestAverage) {
+    awards.push(
+      `📈 *Mejor Promedio:* ${summary.extraAwards.bestAverage.participant.name} (${summary.extraAwards.bestAverage.headline})`
+    );
+  }
+  if (summary.categoryGoalMachines?.length > 0) {
+    summary.categoryGoalMachines.forEach((gm) => {
+      awards.push(
+        `⚽ *Máquina de Goles (${gm.category}):* ${gm.participant.name} (${gm.goals} goles)`
+      );
+    });
+  } else if (summary.goalMachine) {
     awards.push(
       `⚽ *Máquina de Goles:* ${summary.goalMachine.participant.name} (${summary.goalMachine.headline})`
+    );
+  }
+  if (summary.teamSubRecords?.bestAttackTeam) {
+    const t = summary.teamSubRecords.bestAttackTeam;
+    awards.push(
+      `🔥 *Récord de Goles (Equipo):* ${t.teamName} en "${t.subName}" (${t.goals} goles)`
+    );
+  }
+  if (summary.teamSubRecords?.mostConcededTeam) {
+    const t = summary.teamSubRecords.mostConcededTeam;
+    awards.push(
+      `🥅 *Equipo Más Goleado:* ${t.teamName} en "${t.subName}" (${t.goals} en contra)`
     );
   }
   if (summary.sieveDefense) {
     awards.push(
       `🥅 *El Colador:* ${summary.sieveDefense.participant.name} (${summary.sieveDefense.headline})`
+    );
+  }
+  if (summary.biggestDaddy) {
+    awards.push(`👶 *Mayor Paternidad:* ${summary.biggestDaddy.headline}`);
+  }
+  if (summary.woodenSpoon) {
+    awards.push(
+      `🥄 *Cuchara de Madera:* ${summary.woodenSpoon.participant.name} (${summary.woodenSpoon.headline})`
     );
   }
   if (summary.unbeatenStreak) {
