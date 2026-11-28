@@ -6,9 +6,13 @@ import {
   Check,
   Copy,
   Crown,
+  Eye,
+  EyeOff,
   Flame,
   Handshake,
   Image as ImageIcon,
+  Loader2,
+  Lock,
   Medal,
   Play,
   Shield,
@@ -23,10 +27,12 @@ import {
   Utensils,
   Zap,
 } from 'lucide-react';
+import { supabase } from '../lib/supabase';
 import { resolveParticipantAvatar } from '../utils/avatarUpload';
 import {
   buildTournamentSummaryWhatsAppText,
   computeTournamentSummary,
+  getCategoryScoreLabels,
 } from '../utils/statsEngine';
 import { copyTextToClipboard } from '../utils/whatsappShare';
 import Avatar from './Avatar';
@@ -190,12 +196,53 @@ export default function TournamentSummaryTab({
   subMatches = [],
   subPlayerStats = [],
   currentUserId,
+  isOwner = false,
+  isTournamentFinished = false,
+  onTournamentUpdated,
   prodeLeader = null,
 }) {
   const toast = useToast();
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [isShareCardOpen, setIsShareCardOpen] = useState(false);
   const [isWrappedOpen, setIsWrappedOpen] = useState(false);
+  const [savingVisibility, setSavingVisibility] = useState(false);
+
+  const summaryVisibility =
+    tournament?.config?.summary_visibility === 'on_finish'
+      ? 'on_finish'
+      : 'always';
+  const isLockedForMembers =
+    summaryVisibility === 'on_finish' && !isTournamentFinished;
+
+  async function handleToggleVisibility() {
+    if (!isOwner || !tournament?.id) return;
+    setSavingVisibility(true);
+    const nextVal = summaryVisibility === 'always' ? 'on_finish' : 'always';
+    const nextConfig = {
+      ...(tournament.config || {}),
+      summary_visibility: nextVal,
+    };
+
+    try {
+      const { data, error } = await supabase
+        .from('tournaments')
+        .update({ config: nextConfig })
+        .eq('id', tournament.id)
+        .select()
+        .single();
+      if (error) throw error;
+      onTournamentUpdated?.(data);
+      toast.success(
+        nextVal === 'on_finish'
+          ? 'Resumen oculto hasta finalizar el torneo'
+          : 'Resumen visible en todo momento'
+      );
+    } catch (err) {
+      toast.error(err?.message || 'No se pudo cambiar la visibilidad.');
+    } finally {
+      setSavingVisibility(false);
+    }
+  }
 
   const summary = useMemo(
     () =>
@@ -236,6 +283,23 @@ export default function TournamentSummaryTab({
     }
   }
 
+  // Si está bloqueado hasta finalizar y el usuario NO es Owner
+  if (isLockedForMembers && !isOwner) {
+    return (
+      <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/80 px-6 py-14 text-center dark:border-white/15 dark:bg-[#0B0E14]/60 classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]/70">
+        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600 dark:text-[#CCFF00] classic:bg-[#D46F4D]/20 classic:text-[#D46F4D]">
+          <Lock className="h-6 w-6" />
+        </div>
+        <h3 className="text-base font-black text-slate-900 uppercase dark:text-white classic:text-[#1E4638]">
+          Resumen reservado para el final
+        </h3>
+        <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-slate-600 dark:text-slate-400 classic:text-[#315E4E]">
+          El creador del torneo configuró el Resumen, los Premios y el Wrapped Animado para que se revelen automáticamente una vez finalizado el torneo.
+        </p>
+      </div>
+    );
+  }
+
   if (participants.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-6 py-14 text-center dark:border-slate-800 dark:bg-slate-900/40">
@@ -262,6 +326,8 @@ export default function TournamentSummaryTab({
   const hasAnyAward = Boolean(
     summary.mvp ||
       summary.woodenSpoon ||
+      summary.customMvps?.length > 0 ||
+      summary.customWoodenSpoons?.length > 0 ||
       summary.biggestDaddy ||
       summary.drawKing ||
       summary.goalMachine ||
@@ -279,9 +345,25 @@ export default function TournamentSummaryTab({
       summary.categoryTeamImpact?.length > 0
   );
 
+  const highScoreLabels = summary.extraAwards?.highestScoringMatch
+    ? getCategoryScoreLabels(summary.extraAwards.highestScoringMatch.category)
+    : null;
+
   return (
     <div className="space-y-6">
-      {/* Cabecera + Botón Resumen Animado */}
+      {/* Banner informativo para el Owner si está oculto para los demás */}
+      {isOwner && isLockedForMembers && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300/80 bg-amber-50/90 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/12 dark:text-amber-200">
+          <div className="flex items-center gap-2">
+            <Lock className="h-4 w-4 shrink-0" />
+            <span>
+              <strong>Modo suspenso activo:</strong> Solo vos (Owner) podés ver esta vista previa hasta que finalice el torneo.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Cabecera: Título + Control de visibilidad (Owner) + Botón Resumen Animado */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white classic:text-[#1E4638]">
@@ -293,8 +375,35 @@ export default function TournamentSummaryTab({
           </p>
         </div>
 
-        {summary.hasData && (
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isOwner && (
+            <button
+              type="button"
+              disabled={savingVisibility}
+              onClick={handleToggleVisibility}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition disabled:opacity-50 ${
+                summaryVisibility === 'on_finish'
+                  ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200'
+              }`}
+              title="Elegí si los participantes ven el resumen siempre o solo al finalizar el torneo"
+            >
+              {savingVisibility ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : summaryVisibility === 'on_finish' ? (
+                <EyeOff className="h-3.5 w-3.5" />
+              ) : (
+                <Eye className="h-3.5 w-3.5" />
+              )}
+              <span>
+                {summaryVisibility === 'on_finish'
+                  ? 'Solo al finalizar'
+                  : 'Visible siempre'}
+              </span>
+            </button>
+          )}
+
+          {summary.hasData && (
             <motion.button
               whileTap={{ scale: 0.96 }}
               type="button"
@@ -304,47 +413,8 @@ export default function TournamentSummaryTab({
               <Play className="h-3.5 w-3.5 fill-current" />
               <span>Resumen Animado</span>
             </motion.button>
-
-            <motion.button
-              whileTap={{ scale: 0.96 }}
-              type="button"
-              onClick={() => setIsShareCardOpen(true)}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300"
-            >
-              <ImageIcon className="h-4 w-4" />
-              <span>Placa PNG</span>
-            </motion.button>
-
-            <motion.button
-              whileTap={{ scale: 0.96 }}
-              type="button"
-              onClick={handleCopySummary}
-              className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
-                copiedSummary
-                  ? 'border-emerald-300 bg-emerald-600 text-white shadow-sm'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200'
-              }`}
-            >
-              {copiedSummary ? (
-                <>
-                  <Check className="h-4 w-4" />
-                  <span>¡Copiado!</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-4 w-4" />
-                  <span className="hidden sm:inline">Copiar</span>
-                </>
-              )}
-            </motion.button>
-
-            <WhatsAppShareButton
-              compact
-              label="WhatsApp"
-              getText={() => buildTournamentSummaryWhatsAppText(tournament, summary)}
-            />
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {/* Podio */}
@@ -416,17 +486,32 @@ export default function TournamentSummaryTab({
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-          {summary.mvp && (
-            <AwardCard
-              icon={Star}
-              accentClass="border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300"
-              badgeText="MVP / Mejor Desempeño"
-              participant={summary.mvp.participant}
-              headline={summary.mvp.headline}
-              detail={summary.mvp.detail}
-              delay={0.02}
-            />
-          )}
+          {/* MVP por categoría y modalidad (Equipos / Individual) en torneos Custom */}
+          {summary.customMvps?.length > 0
+            ? summary.customMvps.map((item, idx) => (
+                <AwardCard
+                  key={item.key}
+                  icon={Star}
+                  accentClass="border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300"
+                  badgeText={`MVP · ${item.category} (${item.modalityLabel})`}
+                  participant={item.participant}
+                  titleOverride={item.title}
+                  headline={item.headline}
+                  detail={item.detail}
+                  delay={0.02 + idx * 0.02}
+                />
+              ))
+            : summary.mvp && (
+                <AwardCard
+                  icon={Star}
+                  accentClass="border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300"
+                  badgeText="MVP / Mejor Desempeño"
+                  participant={summary.mvp.participant}
+                  headline={summary.mvp.headline}
+                  detail={summary.mvp.detail}
+                  delay={0.02}
+                />
+              )}
 
           {summary.extraAwards?.mostTitles && (
             <AwardCard
@@ -476,13 +561,13 @@ export default function TournamentSummaryTab({
             />
           )}
 
-          {/* Máquinas de Goles por Categoría (desde tabla de goleadores individual) */}
+          {/* Máquinas de Goles / Anotadores por Categoría */}
           {summary.categoryGoalMachines?.map((gm, idx) => (
             <AwardCard
               key={`gm-${gm.category}`}
               icon={Flame}
               accentClass="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300"
-              badgeText={`Máquina de Goles · ${gm.category}`}
+              badgeText={gm.badgeText}
               participant={gm.participant}
               headline={gm.headline}
               detail={gm.detail}
@@ -497,7 +582,7 @@ export default function TournamentSummaryTab({
                 <AwardCard
                   icon={Flame}
                   accentClass="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300"
-                  badgeText={`Récord de Goles (Equipo) · ${rec.category}`}
+                  badgeText={rec.bestAttackTeam.badgeText}
                   titleOverride={rec.bestAttackTeam.teamName}
                   headline={rec.bestAttackTeam.headline}
                   detail={rec.bestAttackTeam.detail}
@@ -508,7 +593,7 @@ export default function TournamentSummaryTab({
                 <AwardCard
                   icon={ShieldAlert}
                   accentClass="border-orange-200 bg-orange-50 text-orange-800 dark:border-orange-500/35 dark:bg-orange-500/15 dark:text-orange-300"
-                  badgeText={`Equipo Más Goleado · ${rec.category}`}
+                  badgeText={rec.mostConcededTeam.badgeText}
                   titleOverride={rec.mostConcededTeam.teamName}
                   headline={rec.mostConcededTeam.headline}
                   detail={rec.mostConcededTeam.detail}
@@ -543,27 +628,30 @@ export default function TournamentSummaryTab({
             />
           )}
 
-          {/* Mayor Goleada por Categoría */}
+          {/* Mayor Goleada / Diferencia por Categoría */}
           {summary.biggestMatchByCategory?.length > 0
-            ? summary.biggestMatchByCategory.map((bm, idx) => (
-                <AwardCard
-                  key={`bm-${bm.category}`}
-                  icon={Zap}
-                  accentClass="border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300"
-                  badgeText={`Mayor Goleada · ${bm.category}`}
-                  titleOverride={`${bm.winnerName} ${bm.winnerScore} - ${bm.loserScore} ${bm.loserName}`}
-                  headline={`Diferencia de +${bm.margin}`}
-                  detail={`En "${bm.subName}"${
-                    bm.matchdayName ? ` (${bm.matchdayName})` : ''
-                  }`}
-                  delay={0.18 + idx * 0.02}
-                />
-              ))
+            ? summary.biggestMatchByCategory.map((bm, idx) => {
+                const labels = getCategoryScoreLabels(bm.category);
+                return (
+                  <AwardCard
+                    key={`bm-${bm.category}`}
+                    icon={Zap}
+                    accentClass="border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300"
+                    badgeText={`${labels.biggestTitle} · ${bm.category}`}
+                    titleOverride={`${bm.winnerName} ${bm.winnerScore} - ${bm.loserScore} ${bm.loserName}`}
+                    headline={`Diferencia de +${bm.margin} ${labels.plural}`}
+                    detail={`En "${bm.subName}"${
+                      bm.matchdayName ? ` (${bm.matchdayName})` : ''
+                    }`}
+                    delay={0.18 + idx * 0.02}
+                  />
+                );
+              })
             : summary.extraAwards?.biggestMatch && (
                 <AwardCard
                   icon={Zap}
                   accentClass="border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300"
-                  badgeText="Mayor Goleada Interna"
+                  badgeText="Mayor Diferencia"
                   titleOverride={`${summary.extraAwards.biggestMatch.winnerName} ${summary.extraAwards.biggestMatch.winnerScore} - ${summary.extraAwards.biggestMatch.loserScore} ${summary.extraAwards.biggestMatch.loserName}`}
                   headline={`Diferencia de +${summary.extraAwards.biggestMatch.margin}`}
                   detail={`En "${summary.extraAwards.biggestMatch.subName}"${
@@ -575,13 +663,13 @@ export default function TournamentSummaryTab({
                 />
               )}
 
-          {summary.extraAwards?.highestScoringMatch && (
+          {summary.extraAwards?.highestScoringMatch && highScoreLabels && (
             <AwardCard
               icon={Star}
               accentClass="border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300"
-              badgeText="Partido con Más Goles"
+              badgeText={highScoreLabels.highScoringTitle}
               titleOverride={`${summary.extraAwards.highestScoringMatch.nameA} ${summary.extraAwards.highestScoringMatch.scoreA} - ${summary.extraAwards.highestScoringMatch.scoreB} ${summary.extraAwards.highestScoringMatch.nameB}`}
-              headline={`${summary.extraAwards.highestScoringMatch.total} goles/puntos totales`}
+              headline={`${summary.extraAwards.highestScoringMatch.total} ${highScoreLabels.plural} totales`}
               detail={`En "${summary.extraAwards.highestScoringMatch.subName}"`}
               delay={0.2}
             />
@@ -600,17 +688,32 @@ export default function TournamentSummaryTab({
             />
           )}
 
-          {summary.woodenSpoon && (
-            <AwardCard
-              icon={Utensils}
-              accentClass="border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300"
-              badgeText="Cuchara de Madera"
-              participant={summary.woodenSpoon.participant}
-              headline={summary.woodenSpoon.headline}
-              detail={summary.woodenSpoon.detail}
-              delay={0.24}
-            />
-          )}
+          {/* Cuchara de Madera por categoría y modalidad (Equipos / Individual) en Custom */}
+          {summary.customWoodenSpoons?.length > 0
+            ? summary.customWoodenSpoons.map((ws, idx) => (
+                <AwardCard
+                  key={ws.key}
+                  icon={Utensils}
+                  accentClass="border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300"
+                  badgeText={`Cuchara de Madera · ${ws.category} (${ws.modalityLabel})`}
+                  participant={ws.participant}
+                  titleOverride={ws.title}
+                  headline={ws.headline}
+                  detail={ws.detail}
+                  delay={0.24 + idx * 0.02}
+                />
+              ))
+            : summary.woodenSpoon && (
+                <AwardCard
+                  icon={Utensils}
+                  accentClass="border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300"
+                  badgeText="Cuchara de Madera"
+                  participant={summary.woodenSpoon.participant}
+                  headline={summary.woodenSpoon.headline}
+                  detail={summary.woodenSpoon.detail}
+                  delay={0.24}
+                />
+              )}
 
           {summary.drawKing && (
             <AwardCard
@@ -664,115 +767,156 @@ export default function TournamentSummaryTab({
           </div>
 
           <div className="space-y-4">
-            {summary.categoryTeamImpact.map((imp) => (
-              <div
-                key={imp.category}
-                className="rounded-2xl border border-slate-200/80 bg-white/80 p-4 dark:border-white/[0.08] dark:bg-[#141923] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]"
-              >
-                <p className="mb-3 text-xs font-black tracking-wider text-indigo-600 uppercase dark:text-[#CCFF00] classic:text-[#D46F4D]">
-                  Categoría: {imp.category}
-                </p>
+            {summary.categoryTeamImpact.map((imp) => {
+              const lbl = imp.labels || getCategoryScoreLabels(imp.category);
+              return (
+                <div
+                  key={imp.category}
+                  className="rounded-2xl border border-slate-200/80 bg-white/80 p-4 dark:border-white/[0.08] dark:bg-[#141923] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]"
+                >
+                  <p className="mb-3 text-xs font-black tracking-wider text-indigo-600 uppercase dark:text-[#CCFF00] classic:text-[#D46F4D]">
+                    Categoría: {imp.category}
+                  </p>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {/* Posibilidad de NO perder */}
-                  <ImpactMiniCard
-                    icon={TrendingUp}
-                    badge="Seguro de Vida (No Perder)"
-                    containerClass="border-emerald-200/80 bg-emerald-50/60 dark:border-emerald-500/30 dark:bg-emerald-500/10 classic:border-[#1E4638]/30 classic:bg-[#EFE2CC]/75"
-                    badgeTextClass="text-emerald-700 dark:text-[#CCFF00] classic:text-[#1E4638]"
-                    leaders={imp.unbeatenLeaders}
-                  >
-                    En <strong>{imp.category}</strong>, si tu equipo tiene a{' '}
-                    <strong>{formatNamesList(imp.unbeatenLeaders)}</strong>, tiene un{' '}
-                    <strong className="text-emerald-700 dark:text-[#CCFF00] classic:text-[#D46F4D]">
-                      {imp.unbeatenLeaders[0]?.unbeatenPct}%
-                    </strong>{' '}
-                    de posibilidades de <strong>no perder</strong>.
-                  </ImpactMiniCard>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <ImpactMiniCard
+                      icon={TrendingUp}
+                      badge="Seguro de Vida (No Perder)"
+                      containerClass="border-emerald-200/80 bg-emerald-50/60 dark:border-emerald-500/30 dark:bg-emerald-500/10 classic:border-[#1E4638]/30 classic:bg-[#EFE2CC]/75"
+                      badgeTextClass="text-emerald-700 dark:text-[#CCFF00] classic:text-[#1E4638]"
+                      leaders={imp.unbeatenLeaders}
+                    >
+                      En <strong>{imp.category}</strong>, si tu equipo tiene a{' '}
+                      <strong>{formatNamesList(imp.unbeatenLeaders)}</strong>, tiene un{' '}
+                      <strong className="text-emerald-700 dark:text-[#CCFF00] classic:text-[#D46F4D]">
+                        {imp.unbeatenLeaders[0]?.unbeatenPct}%
+                      </strong>{' '}
+                      de posibilidades de <strong>no perder</strong>.
+                    </ImpactMiniCard>
 
-                  {/* Posibilidad de NO ganar */}
-                  <ImpactMiniCard
-                    icon={TrendingDown}
-                    badge="Factor Riesgo (No Ganar)"
-                    containerClass="border-rose-200/80 bg-rose-50/60 dark:border-rose-500/30 dark:bg-rose-500/10 classic:border-[#D46F4D]/50 classic:bg-[#EFE2CC]/75"
-                    badgeTextClass="text-rose-700 dark:text-rose-400 classic:text-[#9E2A2B]"
-                    leaders={imp.winlessLeaders}
-                  >
-                    En <strong>{imp.category}</strong>, si tu equipo tiene a{' '}
-                    <strong>{formatNamesList(imp.winlessLeaders)}</strong>, tiene un{' '}
-                    <strong className="text-rose-700 dark:text-rose-400 classic:text-[#9E2A2B]">
-                      {imp.winlessLeaders[0]?.winlessPct}%
-                    </strong>{' '}
-                    de posibilidades de <strong>no ganar</strong>.
-                  </ImpactMiniCard>
+                    <ImpactMiniCard
+                      icon={TrendingDown}
+                      badge="Factor Riesgo (No Ganar)"
+                      containerClass="border-rose-200/80 bg-rose-50/60 dark:border-rose-500/30 dark:bg-rose-500/10 classic:border-[#D46F4D]/50 classic:bg-[#EFE2CC]/75"
+                      badgeTextClass="text-rose-700 dark:text-rose-400 classic:text-[#9E2A2B]"
+                      leaders={imp.winlessLeaders}
+                    >
+                      En <strong>{imp.category}</strong>, si tu equipo tiene a{' '}
+                      <strong>{formatNamesList(imp.winlessLeaders)}</strong>, tiene un{' '}
+                      <strong className="text-rose-700 dark:text-rose-400 classic:text-[#9E2A2B]">
+                        {imp.winlessLeaders[0]?.winlessPct}%
+                      </strong>{' '}
+                      de posibilidades de <strong>no ganar</strong>.
+                    </ImpactMiniCard>
 
-                  {/* Portento Ofensivo (más goles a favor) */}
-                  <ImpactMiniCard
-                    icon={Flame}
-                    badge="Portento Ofensivo"
-                    containerClass="border-amber-200/80 bg-amber-50/60 dark:border-amber-500/30 dark:bg-amber-500/10 classic:border-[#D9A441]/60 classic:bg-[#EFE2CC]/75"
-                    badgeTextClass="text-amber-800 dark:text-amber-300 classic:text-[#7D5310]"
-                    leaders={imp.bestOffenseLeaders}
-                  >
-                    Con <strong>{formatNamesList(imp.bestOffenseLeaders)}</strong>, tu equipo
-                    convierte más goles: promedio{' '}
-                    <strong className="font-mono">
-                      {imp.bestOffenseLeaders[0]?.avgTeamGf}
-                    </strong>{' '}
-                    GF por partido.
-                  </ImpactMiniCard>
+                    <ImpactMiniCard
+                      icon={Flame}
+                      badge="Portento Ofensivo"
+                      containerClass="border-amber-200/80 bg-amber-50/60 dark:border-amber-500/30 dark:bg-amber-500/10 classic:border-[#D9A441]/60 classic:bg-[#EFE2CC]/75"
+                      badgeTextClass="text-amber-800 dark:text-amber-300 classic:text-[#7D5310]"
+                      leaders={imp.bestOffenseLeaders}
+                    >
+                      Con <strong>{formatNamesList(imp.bestOffenseLeaders)}</strong>, tu equipo{' '}
+                      {lbl.offenseVerb} más {lbl.plural}: promedio{' '}
+                      <strong className="font-mono">
+                        {imp.bestOffenseLeaders[0]?.avgTeamGf}
+                      </strong>{' '}
+                      {lbl.forShort} por partido.
+                    </ImpactMiniCard>
 
-                  {/* Menor producción ofensiva */}
-                  <ImpactMiniCard
-                    icon={Zap}
-                    badge="Sequía Ofensiva"
-                    containerClass="border-slate-200/90 bg-slate-50/80 dark:border-white/10 dark:bg-white/[0.04] classic:border-[#1E4638]/25 classic:bg-[#EFE2CC]/55"
-                    badgeTextClass="text-slate-600 dark:text-slate-300 classic:text-[#4C6B5E]"
-                    leaders={imp.worstOffenseLeaders}
-                  >
-                    Con <strong>{formatNamesList(imp.worstOffenseLeaders)}</strong>, tu equipo
-                    convierte menos goles: promedio{' '}
-                    <strong className="font-mono">
-                      {imp.worstOffenseLeaders[0]?.avgTeamGf}
-                    </strong>{' '}
-                    GF por partido.
-                  </ImpactMiniCard>
+                    <ImpactMiniCard
+                      icon={Zap}
+                      badge="Menor Producción Ofensiva"
+                      containerClass="border-slate-200/90 bg-slate-50/80 dark:border-white/10 dark:bg-white/[0.04] classic:border-[#1E4638]/25 classic:bg-[#EFE2CC]/55"
+                      badgeTextClass="text-slate-600 dark:text-slate-300 classic:text-[#4C6B5E]"
+                      leaders={imp.worstOffenseLeaders}
+                    >
+                      Con <strong>{formatNamesList(imp.worstOffenseLeaders)}</strong>, tu equipo{' '}
+                      {lbl.offenseVerb} menos {lbl.plural}: promedio{' '}
+                      <strong className="font-mono">
+                        {imp.worstOffenseLeaders[0]?.avgTeamGf}
+                      </strong>{' '}
+                      {lbl.forShort} por partido.
+                    </ImpactMiniCard>
 
-                  {/* Portento Defensivo (menos goles en contra) */}
-                  <ImpactMiniCard
-                    icon={Shield}
-                    badge="Portento Defensivo"
-                    containerClass="border-sky-200/80 bg-sky-50/60 dark:border-sky-500/30 dark:bg-sky-500/10 classic:border-[#1E4638]/30 classic:bg-[#EFE2CC]/75"
-                    badgeTextClass="text-sky-700 dark:text-sky-300 classic:text-[#1E4638]"
-                    leaders={imp.bestDefenseLeaders}
-                  >
-                    Con <strong>{formatNamesList(imp.bestDefenseLeaders)}</strong>, a tu equipo
-                    le hacen menos goles: promedio{' '}
-                    <strong className="font-mono">
-                      {imp.bestDefenseLeaders[0]?.avgTeamGc}
-                    </strong>{' '}
-                    GC por partido.
-                  </ImpactMiniCard>
+                    <ImpactMiniCard
+                      icon={Shield}
+                      badge="Portento Defensivo"
+                      containerClass="border-sky-200/80 bg-sky-50/60 dark:border-sky-500/30 dark:bg-sky-500/10 classic:border-[#1E4638]/30 classic:bg-[#EFE2CC]/75"
+                      badgeTextClass="text-sky-700 dark:text-sky-300 classic:text-[#1E4638]"
+                      leaders={imp.bestDefenseLeaders}
+                    >
+                      Con <strong>{formatNamesList(imp.bestDefenseLeaders)}</strong>, a tu equipo
+                      le hacen menos {lbl.plural}: promedio{' '}
+                      <strong className="font-mono">
+                        {imp.bestDefenseLeaders[0]?.avgTeamGc}
+                      </strong>{' '}
+                      {lbl.againstShort} por partido.
+                    </ImpactMiniCard>
 
-                  {/* Más goles en contra */}
-                  <ImpactMiniCard
-                    icon={ShieldAlert}
-                    badge="Arco Abierto (Más Goles en Contra)"
-                    containerClass="border-orange-200/80 bg-orange-50/60 dark:border-orange-500/30 dark:bg-orange-500/10 classic:border-[#D46F4D]/45 classic:bg-[#EFE2CC]/75"
-                    badgeTextClass="text-orange-700 dark:text-orange-300 classic:text-[#9E2A2B]"
-                    leaders={imp.worstDefenseLeaders}
-                  >
-                    Con <strong>{formatNamesList(imp.worstDefenseLeaders)}</strong>, a tu equipo
-                    le hacen más goles: promedio{' '}
-                    <strong className="font-mono">
-                      {imp.worstDefenseLeaders[0]?.avgTeamGc}
-                    </strong>{' '}
-                    GC por partido.
-                  </ImpactMiniCard>
+                    <ImpactMiniCard
+                      icon={ShieldAlert}
+                      badge={`Más ${lbl.pluralCap} en Contra`}
+                      containerClass="border-orange-200/80 bg-orange-50/60 dark:border-orange-500/30 dark:bg-orange-500/10 classic:border-[#D46F4D]/45 classic:bg-[#EFE2CC]/75"
+                      badgeTextClass="text-orange-700 dark:text-orange-300 classic:text-[#9E2A2B]"
+                      leaders={imp.worstDefenseLeaders}
+                    >
+                      Con <strong>{formatNamesList(imp.worstDefenseLeaders)}</strong>, a tu equipo
+                      le hacen más {lbl.plural}: promedio{' '}
+                      <strong className="font-mono">
+                        {imp.worstDefenseLeaders[0]?.avgTeamGc}
+                      </strong>{' '}
+                      {lbl.againstShort} por partido.
+                    </ImpactMiniCard>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
+        </div>
+      )}
+
+      {/* Acciones de Compartir ubicadas al final */}
+      {summary.hasData && (
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200/80 pt-4 dark:border-white/[0.08] classic:border-[#1E4638]/20">
+          <motion.button
+            whileTap={{ scale: 0.96 }}
+            type="button"
+            onClick={() => setIsShareCardOpen(true)}
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300"
+          >
+            <ImageIcon className="h-4 w-4" />
+            <span>Placa PNG</span>
+          </motion.button>
+
+          <motion.button
+            whileTap={{ scale: 0.96 }}
+            type="button"
+            onClick={handleCopySummary}
+            className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+              copiedSummary
+                ? 'border-emerald-300 bg-emerald-600 text-white shadow-sm'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200'
+            }`}
+          >
+            {copiedSummary ? (
+              <>
+                <Check className="h-4 w-4" />
+                <span>¡Copiado!</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-4 w-4" />
+                <span>Copiar resumen</span>
+              </>
+            )}
+          </motion.button>
+
+          <WhatsAppShareButton
+            compact
+            label="Compartir por WhatsApp"
+            getText={() => buildTournamentSummaryWhatsAppText(tournament, summary)}
+          />
         </div>
       )}
 
