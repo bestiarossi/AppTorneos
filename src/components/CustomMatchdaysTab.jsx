@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
+  Check,
   CheckCircle2,
-  ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Layers,
   Loader2,
+  Pencil,
   Plus,
   Tag,
   Trash2,
   Trophy,
   Users,
+  X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import {
@@ -41,24 +44,42 @@ export default function CustomMatchdaysTab({
   onBroadcastLiveDraw,
   onRefreshCustomData,
 }) {
-  const [expandedMatchdays, setExpandedMatchdays] = useState({});
+  const [activeMatchdayId, setActiveMatchdayId] = useState(null);
   const [addingMatchday, setAddingMatchday] = useState(false);
   const [deletingMatchdayId, setDeletingMatchdayId] = useState(null);
   const [createSubModalMatchday, setCreateSubModalMatchday] = useState(null);
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [error, setError] = useState('');
 
+  // Edición de nombre de jornada
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
+  const [savingName, setSavingName] = useState(false);
+
+  // Mantener seleccionada una jornada válida (por defecto la última creada o la activa)
   useEffect(() => {
-    setExpandedMatchdays((prev) => {
-      const next = { ...prev };
-      matchdays.forEach((md) => {
-        if (next[md.id] === undefined) {
-          next[md.id] = true;
-        }
-      });
-      return next;
-    });
-  }, [matchdays]);
+    if (matchdays.length === 0) {
+      setActiveMatchdayId(null);
+      return;
+    }
+    if (
+      !activeMatchdayId ||
+      !matchdays.some((md) => md.id === activeMatchdayId)
+    ) {
+      // Elegimos la primera jornada con subtorneos activos, o la última jornada si todas están cerradas/vacías
+      const activeMd =
+        matchdays.find((md) =>
+          subtournaments.some(
+            (s) => s.matchday_id === md.id && s.status !== 'completed'
+          )
+        ) || matchdays[matchdays.length - 1];
+      setActiveMatchdayId(activeMd.id);
+    }
+  }, [matchdays, activeMatchdayId, subtournaments]);
+
+  useEffect(() => {
+    setEditingName(false);
+  }, [activeMatchdayId]);
 
   const distinctCategories = useMemo(() => {
     const map = new Map();
@@ -119,13 +140,6 @@ export default function CustomMatchdaysTab({
     );
   }
 
-  function toggleMatchday(matchdayId) {
-    setExpandedMatchdays((prev) => ({
-      ...prev,
-      [matchdayId]: !prev[matchdayId],
-    }));
-  }
-
   async function handleAddMatchday() {
     if (!isAdmin) return;
     setError('');
@@ -150,12 +164,39 @@ export default function CustomMatchdaysTab({
 
       if (insertError) throw insertError;
 
-      setExpandedMatchdays((prev) => ({ ...prev, [data.id]: true }));
+      setActiveMatchdayId(data.id);
       await onRefreshCustomData();
     } catch (err) {
       setError(err?.message || 'No se pudo agregar la jornada.');
     } finally {
       setAddingMatchday(false);
+    }
+  }
+
+  async function handleSaveMatchdayName(e) {
+    e?.preventDefault?.();
+    if (!isAdmin || !activeMatchday) return;
+    const clean = nameDraft.trim();
+    if (!clean) {
+      setError('El nombre de la jornada no puede estar vacío.');
+      return;
+    }
+
+    setSavingName(true);
+    setError('');
+    try {
+      const { error: updErr } = await supabase
+        .from('custom_matchdays')
+        .update({ name: clean })
+        .eq('id', activeMatchday.id);
+
+      if (updErr) throw updErr;
+      setEditingName(false);
+      await onRefreshCustomData();
+    } catch (err) {
+      setError(err?.message || 'No se pudo renombrar la jornada.');
+    } finally {
+      setSavingName(false);
     }
   }
 
@@ -171,6 +212,7 @@ export default function CustomMatchdaysTab({
         .eq('id', matchdayId);
 
       if (deleteError) throw deleteError;
+      setActiveMatchdayId(null);
       await onRefreshCustomData();
     } catch (err) {
       setError(err?.message || 'No se pudo eliminar la jornada.');
@@ -187,16 +229,37 @@ export default function CustomMatchdaysTab({
     entriesBySubId.get(entry.subtournament_id).push(entry);
   });
 
+  const activeIdx = matchdays.findIndex((md) => md.id === activeMatchdayId);
+  const activeMatchday =
+    activeIdx >= 0 ? matchdays[activeIdx] : matchdays[0] || null;
+
+  const allMdSubs = activeMatchday
+    ? subtournaments.filter((s) => s.matchday_id === activeMatchday.id)
+    : [];
+  const mdSubs =
+    categoryFilter === 'all'
+      ? allMdSubs
+      : allMdSubs.filter(
+          (s) =>
+            (getSubtournamentCategory(s) || '').toLowerCase() ===
+            categoryFilter.toLowerCase()
+        );
+  const completedSubsCount = mdSubs.filter(
+    (s) => s.status === 'completed'
+  ).length;
+  const canDeleteActiveMatchday =
+    isAdmin && Boolean(activeMatchday) && allMdSubs.length === 0;
+
   return (
     <div className="space-y-5">
+      {/* Cabecera superior */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+          <h2 className="text-base font-extrabold text-slate-900 dark:text-white classic:text-[#1E4638]">
             Jornadas y Subtorneos
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Organiza cada fecha con uno o más subtorneos que suman puntos a la
-            Tabla General.
+            Seleccioná una jornada para ver y gestionar sus subtorneos.
           </p>
         </div>
 
@@ -204,7 +267,7 @@ export default function CustomMatchdaysTab({
           <button
             type="button"
             onClick={onOpenPotManager}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 transition hover:bg-amber-100"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-400/30 dark:bg-amber-400/12 dark:text-amber-300 classic:border-2 classic:border-[#1E4638] classic:bg-[#D9A441]/35 classic:text-[#1E4638]"
           >
             <Layers className="h-4 w-4" />
             <span>Bombos ({potSets.length})</span>
@@ -215,61 +278,27 @@ export default function CustomMatchdaysTab({
               type="button"
               disabled={addingMatchday}
               onClick={handleAddMatchday}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-60"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-60 dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#D46F4D] classic:text-[#FBF5E8]"
             >
               {addingMatchday ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <Plus className="h-4 w-4" />
               )}
-              <span>Agregar Jornada</span>
+              <span>Nueva Jornada</span>
             </button>
           )}
         </div>
       </div>
 
-      {distinctCategories.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setCategoryFilter('all')}
-            className={`min-h-[36px] rounded-xl border px-3 py-1 text-xs font-bold transition ${
-              categoryFilter === 'all'
-                ? 'border-indigo-500 bg-indigo-600 text-white'
-                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-            }`}
-          >
-            Todas las categorías
-          </button>
-          {distinctCategories.map((cat) => {
-            const active = categoryFilter.toLowerCase() === cat.toLowerCase();
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategoryFilter(cat)}
-                className={`inline-flex min-h-[36px] items-center gap-1 rounded-xl border px-3 py-1 text-xs font-bold transition ${
-                  active
-                    ? 'border-indigo-500 bg-indigo-600 text-white'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                }`}
-              >
-                <Tag className="h-3 w-3" />
-                <span>{cat}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
       {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700">
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200">
           {error}
         </div>
       )}
 
       {matchdays.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-6 py-14 text-center dark:border-slate-800 dark:bg-slate-900/40">
+        <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-6 py-14 text-center dark:border-white/10 dark:bg-white/[0.02]">
           <Calendar className="mx-auto mb-3 h-8 w-8 text-slate-400" />
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">
             Todavía no hay jornadas creadas
@@ -284,7 +313,7 @@ export default function CustomMatchdaysTab({
               type="button"
               disabled={addingMatchday}
               onClick={handleAddMatchday}
-              className="mt-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+              className="mt-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60 dark:bg-[#CCFF00] dark:text-[#0B0E14]"
             >
               <Plus className="h-4 w-4" />
               <span>Crear Jornada 1</span>
@@ -293,196 +322,321 @@ export default function CustomMatchdaysTab({
         </div>
       ) : (
         <div className="space-y-4">
-          {matchdays.map((md) => {
-            const allMdSubs = subtournaments.filter(
-              (s) => s.matchday_id === md.id
-            );
-            const mdSubs =
-              categoryFilter === 'all'
-                ? allMdSubs
-                : allMdSubs.filter(
-                    (s) =>
-                      (getSubtournamentCategory(s) || '').toLowerCase() ===
-                      categoryFilter.toLowerCase()
-                  );
-            const completedSubsCount = mdSubs.filter(
-              (s) => s.status === 'completed'
-            ).length;
-            const isExpanded = Boolean(expandedMatchdays[md.id]);
-            const canDeleteMatchday = isAdmin && allMdSubs.length === 0;
+          {/* Selector de Jornadas (tabs horizontales + flechas) */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={activeIdx <= 0}
+              onClick={() =>
+                activeIdx > 0 && setActiveMatchdayId(matchdays[activeIdx - 1].id)
+              }
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-35 dark:border-white/10 dark:bg-[#141923] dark:text-slate-300 classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8] classic:text-[#1E4638]"
+              aria-label="Jornada anterior"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
 
-            return (
-              <div
-                key={md.id}
-                className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs dark:border-slate-800 dark:bg-slate-900/65"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50/90 px-4 py-3 dark:bg-slate-900/90">
+            <div className="flex flex-1 gap-1.5 overflow-x-auto pb-1">
+              {matchdays.map((md) => {
+                const isSelected = activeMatchday?.id === md.id;
+                const count = subtournaments.filter(
+                  (s) => s.matchday_id === md.id
+                ).length;
+
+                return (
                   <button
+                    key={md.id}
                     type="button"
-                    onClick={() => toggleMatchday(md.id)}
-                    className="flex min-h-[44px] items-center gap-2 text-left"
+                    onClick={() => setActiveMatchdayId(md.id)}
+                    className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-extrabold transition ${
+                      isSelected
+                        ? 'border-emerald-500 bg-emerald-600 text-white shadow-sm dark:border-[#CCFF00] dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#1E4638] classic:text-[#FBF5E8]'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:bg-[#141923] dark:text-slate-300 classic:border-2 classic:border-[#1E4638]/40 classic:bg-[#FBF5E8] classic:text-[#1E4638]'
+                    }`}
                   >
-                    {isExpanded ? (
-                      <ChevronDown className="h-4 w-4 text-slate-500" />
-                    ) : (
-                      <ChevronRight className="h-4 w-4 text-slate-500" />
-                    )}
-                    <span className="text-sm font-extrabold text-slate-900 dark:text-white">
-                      {md.name}
+                    <span className="max-w-[140px] truncate">{md.name}</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-black tabular-nums ${
+                        isSelected
+                          ? 'bg-white/20 text-white dark:bg-[#0B0E14]/20 dark:text-[#0B0E14] classic:bg-[#D9A441] classic:text-[#1E4638]'
+                          : 'bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-slate-400'
+                      }`}
+                    >
+                      {count}
                     </span>
-                    <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                      {mdSubs.length}{' '}
-                      {mdSubs.length === 1 ? 'subtorneo' : 'subtorneos'}
-                    </span>
-                    {mdSubs.length > 0 && (
-                      <span className="hidden text-[11px] font-medium text-emerald-700 sm:inline dark:text-emerald-400">
-                        ({completedSubsCount} finalizados)
-                      </span>
-                    )}
                   </button>
+                );
+              })}
+            </div>
 
-                  {isAdmin && (
-                    <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={activeIdx < 0 || activeIdx >= matchdays.length - 1}
+              onClick={() =>
+                activeIdx >= 0 &&
+                activeIdx < matchdays.length - 1 &&
+                setActiveMatchdayId(matchdays[activeIdx + 1].id)
+              }
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-35 dark:border-white/10 dark:bg-[#141923] dark:text-slate-300 classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8] classic:text-[#1E4638]"
+              aria-label="Jornada siguiente"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Filtro por categoría */}
+          {distinctCategories.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setCategoryFilter('all')}
+                className={`min-h-[34px] rounded-xl border px-3 py-1 text-xs font-bold transition ${
+                  categoryFilter === 'all'
+                    ? 'border-indigo-500 bg-indigo-600 text-white dark:border-[#CCFF00] dark:bg-[#CCFF00]/15 dark:text-[#CCFF00]'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                }`}
+              >
+                Todas las categorías
+              </button>
+              {distinctCategories.map((cat) => {
+                const active =
+                  categoryFilter.toLowerCase() === cat.toLowerCase();
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategoryFilter(cat)}
+                    className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-3 py-1 text-xs font-bold transition ${
+                      active
+                        ? 'border-indigo-500 bg-indigo-600 text-white dark:border-[#CCFF00] dark:bg-[#CCFF00]/15 dark:text-[#CCFF00]'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                    }`}
+                  >
+                    <Tag className="h-3 w-3" />
+                    <span>{cat}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Tarjeta principal de la Jornada Seleccionada */}
+          {activeMatchday && (
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/[0.08] dark:bg-[#141923] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]">
+              {/* Header de la jornada activa + Renombrar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 bg-slate-50/90 px-4 py-3.5 sm:px-5 dark:border-white/[0.08] dark:bg-[#0B0E14]/70 classic:border-b-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]">
+                <div className="min-w-0 flex-1">
+                  {isAdmin && editingName ? (
+                    <form
+                      onSubmit={handleSaveMatchdayName}
+                      className="flex items-center gap-2"
+                    >
+                      <input
+                        type="text"
+                        autoFocus
+                        maxLength={50}
+                        value={nameDraft}
+                        onChange={(e) => setNameDraft(e.target.value)}
+                        placeholder="Nombre de la jornada..."
+                        className="min-h-[40px] w-full max-w-xs rounded-xl border border-emerald-400 bg-white px-3 py-1.5 text-sm font-extrabold text-slate-900 focus:outline-none dark:bg-[#141923] dark:text-white"
+                      />
+                      <button
+                        type="submit"
+                        disabled={savingName}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 dark:bg-[#CCFF00] dark:text-[#0B0E14]"
+                        aria-label="Guardar nombre de jornada"
+                      >
+                        {savingName ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Check className="h-4 w-4" />
+                        )}
+                      </button>
                       <button
                         type="button"
-                        onClick={() => setCreateSubModalMatchday(md)}
-                        className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                        disabled={savingName}
+                        onClick={() => setEditingName(false)}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                        aria-label="Cancelar"
                       >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>Crear Subtorneo</span>
+                        <X className="h-4 w-4" />
                       </button>
+                    </form>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base font-black tracking-tight text-slate-900 uppercase sm:text-lg dark:text-white classic:text-[#1E4638]">
+                        {activeMatchday.name}
+                      </h3>
 
-                      {canDeleteMatchday && (
+                      {isAdmin && (
                         <button
                           type="button"
-                          disabled={deletingMatchdayId === md.id}
-                          onClick={() => handleDeleteEmptyMatchday(md.id)}
-                          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
-                          title="Eliminar jornada vacía"
-                          aria-label={`Eliminar ${md.name}`}
+                          onClick={() => {
+                            setNameDraft(activeMatchday.name);
+                            setEditingName(true);
+                          }}
+                          title="Cambiar nombre de la jornada"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                          aria-label={`Renombrar ${activeMatchday.name}`}
                         >
-                          {deletingMatchdayId === md.id ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <Trash2 className="h-4 w-4" />
-                          )}
+                          <Pencil className="h-3.5 w-3.5" />
                         </button>
+                      )}
+
+                      <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-bold text-slate-700 dark:bg-white/10 dark:text-slate-300">
+                        {mdSubs.length}{' '}
+                        {mdSubs.length === 1 ? 'subtorneo' : 'subtorneos'}
+                      </span>
+
+                      {mdSubs.length > 0 && (
+                        <span className="text-[11px] font-bold text-emerald-700 dark:text-[#CCFF00] classic:text-[#315E4E]">
+                          · {completedSubsCount} finalizados
+                        </span>
                       )}
                     </div>
                   )}
                 </div>
 
-                {isExpanded && (
-                  <div className="border-t border-slate-200 p-4 dark:border-slate-800">
-                    {mdSubs.length === 0 ? (
-                      <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
-                        {categoryFilter !== 'all'
-                          ? `No hay subtorneos de "${categoryFilter}" en esta jornada.`
-                          : isAdmin
-                          ? 'No hay subtorneos en esta jornada. Haz clic en "+ Crear Subtorneo".'
-                          : 'Sin subtorneos cargados en esta jornada.'}
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        {mdSubs.map((sub) => {
-                          const formatMeta = getSubtournamentFormatMeta(sub.format);
-                          const subCategory = getSubtournamentCategory(sub);
-                          const entries = entriesBySubId.get(sub.id) || [];
-                          const isTeamBased = Boolean(sub.config?.is_team_based);
-                          const isDone = sub.status === 'completed';
-                          const needsTeamSetup = isTeamBased && entries.length === 0;
-                          const winnerEntry = isDone
-                            ? entries.find((e) => e.final_rank === 1)
-                            : null;
+                {isAdmin && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCreateSubModalMatchday(activeMatchday)}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-extrabold text-emerald-700 transition hover:bg-emerald-100 dark:border-[#CCFF00]/30 dark:bg-[#CCFF00]/15 dark:text-[#CCFF00] classic:border-2 classic:border-[#1E4638] classic:bg-[#D46F4D] classic:text-[#FBF5E8]"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Crear Subtorneo</span>
+                    </button>
 
-                          return (
-                            <button
-                              key={sub.id}
-                              type="button"
-                              onClick={() => onSelectSubtournament(sub.id)}
-                              className="group flex min-h-[44px] flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-emerald-300 hover:shadow-sm dark:border-slate-800 dark:bg-slate-900/75"
-                            >
-                              <div>
-                                <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <span
-                                      className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${formatMeta.badgeClass}`}
-                                    >
-                                      {formatMeta.label}
-                                    </span>
-
-                                    {subCategory && (
-                                      <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300">
-                                        <Tag className="h-2.5 w-2.5" />
-                                        <span>{subCategory}</span>
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  <span
-                                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                                      isDone
-                                        ? 'bg-emerald-100 text-emerald-800'
-                                        : needsTeamSetup
-                                        ? 'bg-amber-100 text-amber-800'
-                                        : 'bg-sky-100 text-sky-800'
-                                    }`}
-                                  >
-                                    {isDone && (
-                                      <CheckCircle2 className="h-3 w-3" />
-                                    )}
-                                    <span>
-                                      {isDone
-                                        ? 'Finalizado'
-                                        : needsTeamSetup
-                                        ? 'Armar equipos'
-                                        : 'En juego'}
-                                    </span>
-                                  </span>
-                                </div>
-
-                                <h4 className="text-sm font-extrabold text-slate-900 transition-colors group-hover:text-emerald-700 dark:text-white dark:group-hover:text-emerald-400">
-                                  {sub.name}
-                                </h4>
-
-                                {winnerEntry && (
-                                  <p className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
-                                    <Trophy className="h-3.5 w-3.5" />
-                                    <span>
-                                      1.º {winnerEntry.entry_name} (+
-                                      {winnerEntry.points_awarded} pts)
-                                    </span>
-                                  </p>
-                                )}
-                              </div>
-
-                              <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                                <span className="inline-flex items-center gap-1">
-                                  <Users className="h-3.5 w-3.5 text-slate-400" />
-                                  <span>
-                                    {needsTeamSetup
-                                      ? 'Falta sortear equipos'
-                                      : `${entries.length} ${
-                                          isTeamBased ? 'equipos' : 'jugadores'
-                                        }`}
-                                  </span>
-                                </span>
-
-                                <span className="inline-flex items-center gap-0.5 font-semibold text-emerald-600 dark:text-emerald-400">
-                                  <span>Abrir</span>
-                                  <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-                                </span>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
+                    {canDeleteActiveMatchday && (
+                      <button
+                        type="button"
+                        disabled={deletingMatchdayId === activeMatchday.id}
+                        onClick={() =>
+                          handleDeleteEmptyMatchday(activeMatchday.id)
+                        }
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 dark:hover:bg-rose-500/15"
+                        title="Eliminar jornada vacía"
+                        aria-label={`Eliminar ${activeMatchday.name}`}
+                      >
+                        {deletingMatchdayId === activeMatchday.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-4 w-4" />
+                        )}
+                      </button>
                     )}
                   </div>
                 )}
               </div>
-            );
-          })}
+
+              {/* Lista grande de subtorneos de la jornada activa */}
+              <div className="p-4 sm:p-5">
+                {mdSubs.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-10 text-center text-xs text-slate-500 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-400">
+                    {categoryFilter !== 'all'
+                      ? `No hay subtorneos de "${categoryFilter}" en ${activeMatchday.name}.`
+                      : isAdmin
+                      ? `No hay subtorneos en ${activeMatchday.name}. Tocá "+ Crear Subtorneo" arriba.`
+                      : `Sin subtorneos cargados en ${activeMatchday.name}.`}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                    {mdSubs.map((sub) => {
+                      const formatMeta = getSubtournamentFormatMeta(sub.format);
+                      const subCategory = getSubtournamentCategory(sub);
+                      const entries = entriesBySubId.get(sub.id) || [];
+                      const isTeamBased = Boolean(sub.config?.is_team_based);
+                      const isDone = sub.status === 'completed';
+                      const needsTeamSetup = isTeamBased && entries.length === 0;
+                      const winnerEntry = isDone
+                        ? entries.find((e) => e.final_rank === 1)
+                        : null;
+
+                      return (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => onSelectSubtournament(sub.id)}
+                          className="group flex min-h-[124px] flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/50 p-4 text-left transition hover:border-emerald-400 hover:bg-white hover:shadow-md dark:border-white/[0.08] dark:bg-[#0B0E14] dark:hover:border-[#CCFF00]/60 classic:border-2 classic:border-[#1E4638] classic:bg-[#FFFBF4] classic:hover:shadow-[3px_3px_0_#1E4638]"
+                        >
+                          <div>
+                            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-1.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${formatMeta.badgeClass}`}
+                                >
+                                  {formatMeta.label}
+                                </span>
+
+                                {subCategory && (
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300">
+                                    <Tag className="h-2.5 w-2.5" />
+                                    <span>{subCategory}</span>
+                                  </span>
+                                )}
+                              </div>
+
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                  isDone
+                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
+                                    : needsTeamSetup
+                                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                                    : 'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300'
+                                }`}
+                              >
+                                {isDone && <CheckCircle2 className="h-3 w-3" />}
+                                <span>
+                                  {isDone
+                                    ? 'Finalizado'
+                                    : needsTeamSetup
+                                    ? 'Armar equipos'
+                                    : 'En juego'}
+                                </span>
+                              </span>
+                            </div>
+
+                            <h4 className="text-base font-black text-slate-900 transition-colors group-hover:text-emerald-700 dark:text-white dark:group-hover:text-[#CCFF00] classic:text-[#1E4638]">
+                              {sub.name}
+                            </h4>
+
+                            {winnerEntry && (
+                              <p className="mt-1.5 flex items-center gap-1 text-xs font-bold text-amber-700 dark:text-amber-300">
+                                <Trophy className="h-3.5 w-3.5" />
+                                <span>
+                                  1.º {winnerEntry.entry_name} (+
+                                  {winnerEntry.points_awarded} pts)
+                                </span>
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="mt-4 flex items-center justify-between border-t border-slate-200/70 pt-2.5 text-xs text-slate-500 dark:border-white/[0.06] dark:text-slate-400">
+                            <span className="inline-flex items-center gap-1.5 font-semibold">
+                              <Users className="h-3.5 w-3.5 text-slate-400" />
+                              <span>
+                                {needsTeamSetup
+                                  ? 'Falta sortear equipos'
+                                  : `${entries.length} ${
+                                      isTeamBased ? 'equipos' : 'jugadores'
+                                    }`}
+                              </span>
+                            </span>
+
+                            <span className="inline-flex items-center gap-0.5 font-extrabold text-emerald-600 dark:text-[#CCFF00] classic:text-[#D46F4D]">
+                              <span>Abrir</span>
+                              <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
