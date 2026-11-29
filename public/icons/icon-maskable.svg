@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bgOrangeMask" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D46F4D" />
+      <stop offset="55%" stop-color="#C8603E" />
+      <stop offset="100%" stop-color="#A94B2D" />
+    </linearGradient>
+    <linearGradient id="shieldFillMask" x1="120" y1="60" x2="392" y2="440" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBF5E8" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#FBF5E8" stop-opacity="0.08" />
+    </linearGradient>
+  </defs>
+
+  <!-- Fondo completo sin bordes redondeados para recorte adaptativo Android/PWA -->
+  <rect width="512" height="512" fill="url(#bgOrangeMask)" />
+
+  <!-- Escudo oficial centrado dentro de la zona segura (80%) -->
+  <g transform="translate(66 66) scale(0.742)">
+    <path
+      d="M256 56L418 118V250C418 352 348 430 256 460C164 430 94 352 94 250V118L256 56Z"
+      fill="url(#shieldFillMask)"
+      stroke="#FBF5E8"
+      stroke-width="28"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M140 184H176V270H140M372 184H336V270H372"
+      stroke="#FBF5E8"
+      stroke-opacity="0.82"
+      stroke-width="22"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M188 152H324V218C324 256 294 286 256 286C218 286 188 256 188 218V152Z"
+      fill="#FBF5E8"
+    />
+    <path
+      d="M256 286V344M204 346H308"
+      stroke="#FBF5E8"
+      stroke-width="30"
+      stroke-linecap="round"
+    />
+    <path
+      d="M256 90L270 119L302 123L278 144L284 175L256 159L228 175L234 144L210 123L242 119L256 90Z"
+      fill="#D9A441"
+    />
+  </g>
+</svg>

@@ -65,6 +65,29 @@ const SPEED_OPTIONS = [
   },
 ];
 
+function getFullscreenElement() {
+  if (typeof document === 'undefined') return null;
+  return (
+    document.fullscreenElement ||
+    document.webkitFullscreenElement ||
+    document.mozFullScreenElement ||
+    document.msFullscreenElement ||
+    null
+  );
+}
+
+function supportsNativeFullscreen() {
+  if (typeof document === 'undefined') return false;
+  const el = document.documentElement;
+  return Boolean(
+    el &&
+      (el.requestFullscreen ||
+        el.webkitRequestFullscreen ||
+        el.mozRequestFullScreen ||
+        el.msRequestFullscreen)
+  );
+}
+
 export default function LiveTeamDrawModal({
   isOpen,
   onClose,
@@ -95,24 +118,52 @@ export default function LiveTeamDrawModal({
   const lastRemoteSpinKeyRef = useRef(null);
   const spectatorConfettiFiredRef = useRef(null);
   const lastStartedBroadcastRef = useRef(null);
+  const modalRootRef = useRef(null);
+
+  const canUseFullscreen = useMemo(() => supportsNativeFullscreen(), []);
 
   useEffect(() => {
     function handleFsChange() {
-      setIsNativeFullscreen(Boolean(document.fullscreenElement));
+      setIsNativeFullscreen(Boolean(getFullscreenElement()));
     }
     document.addEventListener('fullscreenchange', handleFsChange);
-    return () => document.removeEventListener('fullscreenchange', handleFsChange);
+    document.addEventListener('webkitfullscreenchange', handleFsChange);
+    document.addEventListener('mozfullscreenchange', handleFsChange);
+    document.addEventListener('MSFullscreenChange', handleFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFsChange);
+      document.removeEventListener('webkitfullscreenchange', handleFsChange);
+      document.removeEventListener('mozfullscreenchange', handleFsChange);
+      document.removeEventListener('MSFullscreenChange', handleFsChange);
+    };
   }, []);
 
   async function toggleNativeFullscreen() {
     try {
-      if (!document.fullscreenElement) {
-        await document.documentElement.requestFullscreen?.();
+      if (!getFullscreenElement()) {
+        const target = modalRootRef.current || document.documentElement;
+        if (target.requestFullscreen) {
+          await target.requestFullscreen();
+        } else if (target.webkitRequestFullscreen) {
+          target.webkitRequestFullscreen();
+        } else if (target.mozRequestFullScreen) {
+          target.mozRequestFullScreen();
+        } else if (target.msRequestFullscreen) {
+          target.msRequestFullscreen();
+        }
       } else {
-        await document.exitFullscreen?.();
+        if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        } else if (document.mozCancelFullScreen) {
+          document.mozCancelFullScreen();
+        } else if (document.msExitFullscreen) {
+          document.msExitFullscreen();
+        }
       }
     } catch {
-      // ignore
+      // Fallback silencioso
     }
   }
 
@@ -459,11 +510,16 @@ export default function LiveTeamDrawModal({
     triggerChampionConfetti();
   }
 
+  function exitFsSafe() {
+    if (getFullscreenElement()) {
+      document.exitFullscreen?.().catch(() => {});
+      document.webkitExitFullscreen?.();
+    }
+  }
+
   function handleCloseModal() {
     clearTimers();
-    if (document.fullscreenElement) {
-      document.exitFullscreen?.().catch(() => {});
-    }
+    exitFsSafe();
     if (!isSpectator && onBroadcastState) {
       onBroadcastState(null);
     }
@@ -472,9 +528,7 @@ export default function LiveTeamDrawModal({
 
   function handleConfirm() {
     clearTimers();
-    if (document.fullscreenElement) {
-      document.exitFullscreen?.().catch(() => {});
-    }
+    exitFsSafe();
     if (!isSpectator && onBroadcastState) {
       onBroadcastState(null);
     }
@@ -514,6 +568,7 @@ export default function LiveTeamDrawModal({
     <AnimatePresence>
       {isOpen && (
         <motion.div
+          ref={modalRootRef}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -554,18 +609,24 @@ export default function LiveTeamDrawModal({
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={toggleNativeFullscreen}
-                title="Alternar pantalla completa"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-slate-100/70 text-slate-600 transition hover:bg-slate-200/70 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10 classic:border-[#FBF5E8]/30 classic:bg-[#285947] classic:text-[#FBF5E8]"
-              >
-                {isNativeFullscreen ? (
-                  <Minimize2 className="h-4 w-4" />
-                ) : (
-                  <Maximize2 className="h-4 w-4" />
-                )}
-              </button>
+              {canUseFullscreen && (
+                <button
+                  type="button"
+                  onClick={toggleNativeFullscreen}
+                  title={
+                    isNativeFullscreen
+                      ? 'Salir de pantalla completa'
+                      : 'Pantalla completa'
+                  }
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-slate-100/70 text-slate-600 transition hover:bg-slate-200/70 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10 classic:border-[#FBF5E8]/30 classic:bg-[#285947] classic:text-[#FBF5E8]"
+                >
+                  {isNativeFullscreen ? (
+                    <Minimize2 className="h-4 w-4" />
+                  ) : (
+                    <Maximize2 className="h-4 w-4" />
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleCloseModal}
@@ -577,9 +638,9 @@ export default function LiveTeamDrawModal({
             </div>
           </div>
 
-          {/* Cuerpo: En PC (lg:) y en Celular Horizontal (landscape:) divide 5 cols Bolillero / 7 cols Equipos */}
+          {/* Cuerpo: PC y Celular Horizontal */}
           <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-5 lg:grid lg:grid-cols-12 lg:gap-6 lg:overflow-hidden max-lg:landscape:grid max-lg:landscape:grid-cols-12 max-lg:landscape:gap-3 max-lg:landscape:overflow-hidden">
-            {/* Columna Izquierda: Escenario del Bolillero */}
+            {/* Columna Izquierda: Bolillero */}
             <div className="flex flex-col justify-center lg:col-span-5 max-lg:landscape:col-span-5">
               <div className="relative flex flex-col justify-center overflow-hidden rounded-2xl border border-slate-200/90 bg-slate-900 px-4 py-5 text-center text-white shadow-xl sm:px-6 sm:py-7 lg:h-full dark:border-white/[0.08] dark:bg-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#1E4638]">
                 <div className="pointer-events-none absolute -top-20 left-1/2 h-48 w-80 -translate-x-1/2 rounded-full bg-[#CCFF00]/15 blur-3xl classic:bg-[#D9A441]/25" />
