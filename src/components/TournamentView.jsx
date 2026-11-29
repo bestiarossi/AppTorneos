@@ -144,6 +144,7 @@ export default function TournamentView({
   const [liveDrawState, setLiveDrawState] = useState(null);
   const [spectatorDrawOpen, setSpectatorDrawOpen] = useState(false);
   const [mobileHeaderExpanded, setMobileHeaderExpanded] = useState(false);
+  const [mobileParticipantsExpanded, setMobileParticipantsExpanded] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedInviteLink, setCopiedInviteLink] = useState(false);
   const [regeneratingCode, setRegeneratingCode] = useState(false);
@@ -2731,7 +2732,7 @@ export default function TournamentView({
                 className="hidden"
               />
 
-              <div className="mb-4 flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2 lg:mb-4">
                 <h2 className="flex items-center gap-2 text-sm font-extrabold tracking-tight text-slate-900 uppercase dark:text-white classic:text-[#1E4638]">
                   <Users className="h-4 w-4 text-emerald-500 dark:text-[#CCFF00] classic:text-[#D46F4D]" />
                   <span>
@@ -2742,424 +2743,449 @@ export default function TournamentView({
                   </span>
                 </h2>
 
-                {(tournament.format === 'custom' || isTeamBasedTournament) && (
-                  <motion.button
-                    whileTap={{ scale: 0.95 }}
+                <div className="flex items-center gap-1.5">
+                  {(tournament.format === 'custom' || isTeamBasedTournament) && (
+                    <motion.button
+                      whileTap={{ scale: 0.95 }}
+                      type="button"
+                      onClick={() => setIsPotModalOpen(true)}
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-extrabold tracking-wider text-amber-800 uppercase transition hover:bg-amber-100 dark:border-amber-400/30 dark:bg-amber-400/12 dark:text-amber-300 classic:border-2 classic:border-[#1E4638] classic:bg-[#D9A441]/35 classic:text-[#1E4638]"
+                    >
+                      <Layers className="h-3.5 w-3.5" />
+                      <span className="font-mono tabular-nums">
+                        Bombos ({potSets.length})
+                      </span>
+                    </motion.button>
+                  )}
+
+                  <button
                     type="button"
-                    onClick={() => setIsPotModalOpen(true)}
-                    className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-extrabold tracking-wider text-amber-800 uppercase transition hover:bg-amber-100 dark:border-amber-400/30 dark:bg-amber-400/12 dark:text-amber-300 classic:border-2 classic:border-[#1E4638] classic:bg-[#D9A441]/35 classic:text-[#1E4638]"
+                    onClick={() =>
+                      setMobileParticipantsExpanded((prev) => !prev)
+                    }
+                    aria-expanded={mobileParticipantsExpanded}
+                    className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-200/90 bg-slate-50 px-2.5 py-1.5 text-[11px] font-extrabold tracking-wider text-slate-700 uppercase lg:hidden dark:border-white/10 dark:bg-white/5 dark:text-slate-200 classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC] classic:text-[#1E4638]"
                   >
-                    <Layers className="h-3.5 w-3.5" />
-                    <span className="font-mono tabular-nums">
-                      Bombos ({potSets.length})
-                    </span>
-                  </motion.button>
-                )}
+                    <span>{mobileParticipantsExpanded ? 'Ocultar' : 'Ver'}</span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                        mobileParticipantsExpanded ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                </div>
               </div>
 
-              {!myLinkedParticipant &&
-                enrichedParticipants.some((p) => !p.user_id) && (
-                  <div className="mb-4 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs leading-relaxed text-sky-800 dark:border-[#2563EB]/35 dark:bg-[#2563EB]/15 dark:text-blue-200 classic:border-2 classic:border-[#D46F4D] classic:bg-[#D46F4D]/12 classic:text-[#1E4638]">
-                    ¿Tu nombre ya está en la lista? Toca{' '}
-                    <strong>Vincularme</strong> para asociar tu cuenta y tu avatar.
+              <div
+                className={
+                  mobileParticipantsExpanded ? 'mt-4 block' : 'hidden lg:block'
+                }
+              >
+                {!myLinkedParticipant &&
+                  enrichedParticipants.some((p) => !p.user_id) && (
+                    <div className="mb-4 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs leading-relaxed text-sky-800 dark:border-[#2563EB]/35 dark:bg-[#2563EB]/15 dark:text-blue-200 classic:border-2 classic:border-[#D46F4D] classic:bg-[#D46F4D]/12 classic:text-[#1E4638]">
+                      ¿Tu nombre ya está en la lista? Toca{' '}
+                      <strong>Vincularme</strong> para asociar tu cuenta y tu avatar.
+                    </div>
+                  )}
+
+                {isAdmin && (
+                  <form onSubmit={handleAddParticipant} className="mb-4 flex gap-2">
+                    <input
+                      type="text"
+                      maxLength={50}
+                      value={newParticipantName}
+                      onChange={(e) => {
+                        setNewParticipantName(e.target.value);
+                        if (participantActionError) setParticipantActionError('');
+                      }}
+                      placeholder="Agregar participante..."
+                      className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:outline-none sm:text-sm dark:border-white/[0.08] dark:bg-[#0B0E14] dark:text-white dark:focus:border-[#CCFF00] classic:border-2 classic:border-[#1E4638]/40 classic:bg-[#FFFBF4]"
+                    />
+                    <motion.button
+                      whileTap={{ scale: 0.95 }}
+                      type="submit"
+                      disabled={addingParticipant}
+                      className="inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-extrabold tracking-wider text-white uppercase shadow-sm transition hover:bg-emerald-700 disabled:opacity-60 dark:bg-[#CCFF00] dark:text-[#0B0E14] dark:hover:bg-[#d9ff33] classic:border-2 classic:border-[#1E4638] classic:bg-[#1E4638] classic:text-[#FBF5E8]"
+                      aria-label="Agregar participante"
+                    >
+                      {addingParticipant ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Plus className="h-4 w-4 stroke-[2.5]" />
+                      )}
+                      <span>Agregar</span>
+                    </motion.button>
+                  </form>
+                )}
+
+                {participantActionError && (
+                  <div className="mb-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs font-semibold text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200">
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>{participantActionError}</span>
                   </div>
                 )}
 
-              {isAdmin && (
-                <form onSubmit={handleAddParticipant} className="mb-4 flex gap-2">
-                  <input
-                    type="text"
-                    maxLength={50}
-                    value={newParticipantName}
-                    onChange={(e) => {
-                      setNewParticipantName(e.target.value);
-                      if (participantActionError) setParticipantActionError('');
-                    }}
-                    placeholder="Agregar participante..."
-                    className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:outline-none sm:text-sm dark:border-white/[0.08] dark:bg-[#0B0E14] dark:text-white dark:focus:border-[#CCFF00] classic:border-2 classic:border-[#1E4638]/40 classic:bg-[#FFFBF4]"
-                  />
-                  <motion.button
-                    whileTap={{ scale: 0.95 }}
-                    type="submit"
-                    disabled={addingParticipant}
-                    className="inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-extrabold tracking-wider text-white uppercase shadow-sm transition hover:bg-emerald-700 disabled:opacity-60 dark:bg-[#CCFF00] dark:text-[#0B0E14] dark:hover:bg-[#d9ff33] classic:border-2 classic:border-[#1E4638] classic:bg-[#1E4638] classic:text-[#FBF5E8]"
-                    aria-label="Agregar participante"
-                  >
-                    {addingParticipant ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Plus className="h-4 w-4 stroke-[2.5]" />
-                    )}
-                    <span>Agregar</span>
-                  </motion.button>
-                </form>
-              )}
+                {enrichedParticipants.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center text-xs text-slate-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400">
+                    {isAdmin
+                      ? 'Aún no hay participantes. Usa el campo de arriba para agregar jugadores.'
+                      : 'El administrador todavía no agregó participantes al torneo.'}
+                  </div>
+                ) : (
+                  <ul className="space-y-2">
+                    <AnimatePresence initial={false}>
+                      {enrichedParticipants.map((participant) => {
+                        const isMine = participant.user_id === user.id;
+                        const isLinked = Boolean(participant.user_id);
+                        const linkedMember = isLinked
+                          ? memberByUserId.get(participant.user_id)
+                          : null;
+                        const linkedRole = linkedMember?.role || null;
+                        const linkedRoleMeta = linkedRole
+                          ? getRoleMeta(linkedRole)
+                          : null;
+                        const playerBadges = badgesMap.get(participant.id) || [];
 
-              {participantActionError && (
-                <div className="mb-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs font-semibold text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200">
-                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span>{participantActionError}</span>
-                </div>
-              )}
+                        const canClaim = !isLinked && !myLinkedParticipant;
+                        const canOwnerToggleRole =
+                          isOwner &&
+                          isLinked &&
+                          participant.user_id !== user.id &&
+                          linkedMember &&
+                          linkedMember.role !== 'owner';
 
-              {enrichedParticipants.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center text-xs text-slate-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400">
-                  {isAdmin
-                    ? 'Aún no hay participantes. Usa el campo de arriba para agregar jugadores.'
-                    : 'El administrador todavía no agregó participantes al torneo.'}
-                </div>
-              ) : (
-                <ul className="space-y-2">
-                  <AnimatePresence initial={false}>
-                    {enrichedParticipants.map((participant) => {
-                      const isMine = participant.user_id === user.id;
-                      const isLinked = Boolean(participant.user_id);
-                      const linkedMember = isLinked
-                        ? memberByUserId.get(participant.user_id)
-                        : null;
-                      const linkedRole = linkedMember?.role || null;
-                      const linkedRoleMeta = linkedRole
-                        ? getRoleMeta(linkedRole)
-                        : null;
-                      const playerBadges = badgesMap.get(participant.id) || [];
+                        const isEditingThis =
+                          isAdmin && editingParticipantId === participant.id;
+                        const isBusy =
+                          claimingId === participant.id ||
+                          savingParticipantId === participant.id ||
+                          uploadingAvatarId === participant.id ||
+                          removingParticipantId === participant.id ||
+                          (isLinked && updatingRoleUserId === participant.user_id);
 
-                      const canClaim = !isLinked && !myLinkedParticipant;
-                      const canOwnerToggleRole =
-                        isOwner &&
-                        isLinked &&
-                        participant.user_id !== user.id &&
-                        linkedMember &&
-                        linkedMember.role !== 'owner';
-
-                      const isEditingThis =
-                        isAdmin && editingParticipantId === participant.id;
-                      const isBusy =
-                        claimingId === participant.id ||
-                        savingParticipantId === participant.id ||
-                        uploadingAvatarId === participant.id ||
-                        removingParticipantId === participant.id ||
-                        (isLinked && updatingRoleUserId === participant.user_id);
-
-                      return (
-                        <motion.li
-                          layout
-                          key={participant.id}
-                          initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          exit={{ opacity: 0, scale: 0.94 }}
-                          transition={{ duration: 0.2 }}
-                          className={`rounded-xl border p-3 transition ${
-                            isMine
-                              ? 'border-emerald-300/80 bg-emerald-50/60 dark:border-[#CCFF00]/35 dark:bg-[#CCFF00]/[0.08] classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]'
-                              : 'border-slate-200/80 bg-white/70 hover:border-slate-300 dark:border-white/[0.07] dark:bg-white/[0.03] dark:hover:border-white/15 classic:border-[#1E4638]/20 classic:bg-[#FFFBF4]'
-                          }`}
-                        >
-                          {isEditingThis ? (
-                            <div className="space-y-2">
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="text"
-                                  maxLength={50}
-                                  autoFocus
-                                  value={editingParticipantName}
-                                  onChange={(e) =>
-                                    setEditingParticipantName(e.target.value)
-                                  }
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      e.preventDefault();
-                                      handleSaveParticipantName(participant.id);
-                                    } else if (e.key === 'Escape') {
-                                      setEditingParticipantId(null);
+                        return (
+                          <motion.li
+                            layout
+                            key={participant.id}
+                            initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.94 }}
+                            transition={{ duration: 0.2 }}
+                            className={`rounded-xl border p-3 transition ${
+                              isMine
+                                ? 'border-emerald-300/80 bg-emerald-50/60 dark:border-[#CCFF00]/35 dark:bg-[#CCFF00]/[0.08] classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]'
+                                : 'border-slate-200/80 bg-white/70 hover:border-slate-300 dark:border-white/[0.07] dark:bg-white/[0.03] dark:hover:border-white/15 classic:border-[#1E4638]/20 classic:bg-[#FFFBF4]'
+                            }`}
+                          >
+                            {isEditingThis ? (
+                              <div className="space-y-2">
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="text"
+                                    maxLength={50}
+                                    autoFocus
+                                    value={editingParticipantName}
+                                    onChange={(e) =>
+                                      setEditingParticipantName(e.target.value)
                                     }
-                                  }}
-                                  className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-base text-slate-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/15 dark:bg-[#0B0E14] dark:text-white"
-                                />
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() =>
-                                    handleSaveParticipantName(participant.id)
-                                  }
-                                  className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg bg-emerald-600 p-2 text-white hover:bg-emerald-700 disabled:opacity-50 dark:bg-[#CCFF00] dark:text-[#0B0E14]"
-                                  aria-label="Guardar nombre"
-                                >
-                                  <Check className="h-4 w-4" />
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => setEditingParticipantId(null)}
-                                  className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-slate-200 bg-white p-2 text-slate-500 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
-                                  aria-label="Cancelar edición"
-                                >
-                                  <X className="h-4 w-4" />
-                                </button>
-                              </div>
-
-                              {participant.avatar_url && (
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() =>
-                                    handleClearParticipantAvatar(participant.id)
-                                  }
-                                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                  <span>Quitar foto personalizada</span>
-                                </button>
-                              )}
-                            </div>
-                          ) : (
-                            <div className="space-y-2">
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex min-w-0 items-center gap-2.5">
-                                  <div className="relative shrink-0">
-                                    <Avatar
-                                      name={participant.name}
-                                      url={participant.effective_avatar_url}
-                                      size="md"
-                                      highlight={isMine}
-                                    />
-                                    {uploadingAvatarId === participant.id && (
-                                      <span className="absolute inset-0 flex items-center justify-center rounded-full bg-slate-950/60 text-white">
-                                        <Loader2 className="h-4 w-4 animate-spin" />
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  <div className="min-w-0">
-                                    <div className="flex flex-wrap items-center gap-1.5">
-                                      <p className="truncate text-sm font-bold text-slate-900 dark:text-white classic:text-[#1E4638]">
-                                        {participant.name}
-                                      </p>
-                                      {linkedRoleMeta && linkedRole !== 'member' && (
-                                        <span
-                                          className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${linkedRoleMeta.badgeClass}`}
-                                        >
-                                          {linkedRole === 'owner' ? (
-                                            <Crown className="h-2.5 w-2.5" />
-                                          ) : (
-                                            <ShieldCheck className="h-2.5 w-2.5" />
-                                          )}
-                                          <span>{linkedRoleMeta.label}</span>
-                                        </span>
-                                      )}
-                                    </div>
-
-                                    {playerBadges.length > 0 && (
-                                      <div className="mt-1">
-                                        <PlayerBadges badges={playerBadges} max={2} />
-                                      </div>
-                                    )}
-
-                                    <div className="mt-0.5 flex items-center gap-1 text-[11px]">
-                                      {isMine ? (
-                                        <span className="inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-[#CCFF00] classic:text-[#D46F4D]">
-                                          <UserCheck className="h-3 w-3" />
-                                          <span>Tu perfil</span>
-                                        </span>
-                                      ) : isLinked ? (
-                                        <span className="inline-flex items-center gap-1 font-semibold text-sky-700 dark:text-blue-400 classic:text-[#315E4E]">
-                                          <UserCheck className="h-3 w-3" />
-                                          <span>Cuenta vinculada</span>
-                                        </span>
-                                      ) : (
-                                        <span className="text-slate-400 dark:text-slate-500">
-                                          Sin cuenta vinculada
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                </div>
-
-                                <div className="flex shrink-0 items-center gap-0.5">
-                                  {canClaim && (
-                                    <motion.button
-                                      whileTap={{ scale: 0.94 }}
-                                      type="button"
-                                      disabled={isBusy}
-                                      onClick={() =>
-                                        handleClaimParticipant(participant.id)
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        handleSaveParticipantName(participant.id);
+                                      } else if (e.key === 'Escape') {
+                                        setEditingParticipantId(null);
                                       }
-                                      className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-60 dark:border-[#CCFF00]/30 dark:bg-[#CCFF00]/12 dark:text-[#CCFF00] classic:border-[#1E4638] classic:bg-[#1E4638] classic:text-[#FBF5E8]"
-                                    >
-                                      {claimingId === participant.id ? (
-                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                      ) : (
-                                        <Link2 className="h-3.5 w-3.5" />
-                                      )}
-                                      <span>Vincularme</span>
-                                    </motion.button>
-                                  )}
-
-                                  {isAdmin && (
-                                    <>
-                                      <button
-                                        type="button"
-                                        disabled={isBusy}
-                                        onClick={() =>
-                                          triggerParticipantAvatarUpload(
-                                            participant.id
-                                          )
-                                        }
-                                        className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-emerald-600 disabled:opacity-50 dark:hover:bg-white/10 dark:hover:text-[#CCFF00]"
-                                        title="Subir foto del participante"
-                                        aria-label={`Subir foto de ${participant.name}`}
-                                      >
-                                        <Camera className="h-4 w-4" />
-                                      </button>
-
-                                      <button
-                                        type="button"
-                                        disabled={isBusy}
-                                        onClick={() =>
-                                          startEditingParticipant(participant)
-                                        }
-                                        className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50 dark:hover:bg-white/10 dark:hover:text-white"
-                                        title="Editar nombre"
-                                        aria-label={`Editar a ${participant.name}`}
-                                      >
-                                        <Pencil className="h-4 w-4" />
-                                      </button>
-
-                                      {isLinked && (
-                                        <button
-                                          type="button"
-                                          disabled={isBusy}
-                                          onClick={() =>
-                                            handleUnlinkParticipant(participant.id)
-                                          }
-                                          className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg text-slate-400 transition hover:bg-amber-50 hover:text-amber-700 disabled:opacity-50 dark:hover:bg-amber-500/15 dark:hover:text-amber-300"
-                                          title="Desvincular cuenta"
-                                          aria-label={`Desvincular cuenta de ${participant.name}`}
-                                        >
-                                          <Unlink className="h-4 w-4" />
-                                        </button>
-                                      )}
-
-                                      <button
-                                        type="button"
-                                        disabled={isBusy}
-                                        onClick={() =>
-                                          handleDeleteParticipant(participant.id)
-                                        }
-                                        className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
-                                        title="Eliminar participante"
-                                        aria-label={`Eliminar a ${participant.name}`}
-                                      >
-                                        <Trash2 className="h-4 w-4" />
-                                      </button>
-                                    </>
-                                  )}
-                                </div>
-                              </div>
-
-                              {canOwnerToggleRole && (
-                                <div className="flex items-center justify-end border-t border-slate-100 pt-2 dark:border-white/[0.06] classic:border-[#1E4638]/12">
+                                    }}
+                                    className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-base text-slate-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/15 dark:bg-[#0B0E14] dark:text-white"
+                                  />
                                   <button
                                     type="button"
                                     disabled={isBusy}
                                     onClick={() =>
-                                      handleToggleAdminRole(
-                                        participant.user_id,
-                                        linkedMember.role
-                                      )
+                                      handleSaveParticipantName(participant.id)
                                     }
-                                    className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition disabled:opacity-50 ${
-                                      linkedMember.role === 'admin'
-                                        ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300'
-                                        : 'border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100 dark:border-violet-500/35 dark:bg-violet-500/15 dark:text-violet-300'
-                                    }`}
+                                    className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg bg-emerald-600 p-2 text-white hover:bg-emerald-700 disabled:opacity-50 dark:bg-[#CCFF00] dark:text-[#0B0E14]"
+                                    aria-label="Guardar nombre"
                                   >
-                                    {updatingRoleUserId === participant.user_id ? (
-                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                    ) : linkedMember.role === 'admin' ? (
-                                      <Shield className="h-3.5 w-3.5" />
-                                    ) : (
-                                      <ShieldCheck className="h-3.5 w-3.5" />
-                                    )}
-                                    <span>
-                                      {linkedMember.role === 'admin'
-                                        ? 'Quitar rol Admin'
-                                        : 'Promover a Admin'}
-                                    </span>
+                                    <Check className="h-4 w-4" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => setEditingParticipantId(null)}
+                                    className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-slate-200 bg-white p-2 text-slate-500 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                                    aria-label="Cancelar edición"
+                                  >
+                                    <X className="h-4 w-4" />
                                   </button>
                                 </div>
-                              )}
-                            </div>
-                          )}
-                        </motion.li>
-                      );
-                    })}
-                  </AnimatePresence>
-                </ul>
-              )}
 
-              {spectatorMembers.length > 0 && (
-                <div className="mt-5 border-t border-slate-200/80 pt-4 dark:border-white/[0.08] classic:border-[#1E4638]/15">
-                  <h3 className="mb-2.5 flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400 classic:text-[#4C6B5E]">
-                    <Eye className="h-3.5 w-3.5" />
-                    <span>Espectadores / Otros miembros ({spectatorMembers.length})</span>
-                  </h3>
-                  <ul className="space-y-2">
-                    {spectatorMembers.map((m) => {
-                      const mName = m.profile?.display_name || 'Usuario';
-                      const mRoleMeta = getRoleMeta(m.role);
-                      const canToggle =
-                        isOwner && m.user_id !== user.id && m.role !== 'owner';
-                      const isRoleBusy = updatingRoleUserId === m.user_id;
+                                {participant.avatar_url && (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      handleClearParticipantAvatar(participant.id)
+                                    }
+                                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                    <span>Quitar foto personalizada</span>
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="space-y-2">
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex min-w-0 items-center gap-2.5">
+                                    <div className="relative shrink-0">
+                                      <Avatar
+                                        name={participant.name}
+                                        url={participant.effective_avatar_url}
+                                        size="md"
+                                        highlight={isMine}
+                                      />
+                                      {uploadingAvatarId === participant.id && (
+                                        <span className="absolute inset-0 flex items-center justify-center rounded-full bg-slate-950/60 text-white">
+                                          <Loader2 className="h-4 w-4 animate-spin" />
+                                        </span>
+                                      )}
+                                    </div>
 
-                      return (
-                        <li
-                          key={m.id}
-                          className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-slate-50/70 px-3 py-2 dark:border-white/[0.06] dark:bg-white/[0.03] classic:border-[#1E4638]/15 classic:bg-[#EFE2CC]/60"
-                        >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <Avatar
-                              name={mName}
-                              url={m.profile?.avatar_url}
-                              size="sm"
-                            />
-                            <div className="min-w-0">
-                              <p className="truncate text-xs font-bold text-slate-800 dark:text-slate-200 classic:text-[#1E4638]">
-                                {mName}
-                              </p>
-                              <span
-                                className={`mt-0.5 inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${mRoleMeta.badgeClass}`}
-                              >
-                                {mRoleMeta.label}
-                              </span>
-                            </div>
-                          </div>
+                                    <div className="min-w-0">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <p className="truncate text-sm font-bold text-slate-900 dark:text-white classic:text-[#1E4638]">
+                                          {participant.name}
+                                        </p>
+                                        {linkedRoleMeta && linkedRole !== 'member' && (
+                                          <span
+                                            className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${linkedRoleMeta.badgeClass}`}
+                                          >
+                                            {linkedRole === 'owner' ? (
+                                              <Crown className="h-2.5 w-2.5" />
+                                            ) : (
+                                              <ShieldCheck className="h-2.5 w-2.5" />
+                                            )}
+                                            <span>{linkedRoleMeta.label}</span>
+                                          </span>
+                                        )}
+                                      </div>
 
-                          {canToggle && (
-                            <button
-                              type="button"
-                              disabled={isRoleBusy}
-                              onClick={() => handleToggleAdminRole(m.user_id, m.role)}
-                              className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl border border-violet-200 bg-violet-50 px-2.5 py-1 text-[11px] font-bold text-violet-700 hover:bg-violet-100 disabled:opacity-50 dark:border-violet-500/35 dark:bg-violet-500/15 dark:text-violet-300"
-                            >
-                              {isRoleBusy && (
-                                <Loader2 className="h-3 w-3 animate-spin" />
-                              )}
-                              <span>
-                                {m.role === 'admin' ? 'Quitar Admin' : 'Hacer Admin'}
-                              </span>
-                            </button>
-                          )}
-                        </li>
-                      );
-                    })}
+                                      {playerBadges.length > 0 && (
+                                        <div className="mt-1">
+                                          <PlayerBadges badges={playerBadges} max={2} />
+                                        </div>
+                                      )}
+
+                                      <div className="mt-0.5 flex items-center gap-1 text-[11px]">
+                                        {isMine ? (
+                                          <span className="inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-[#CCFF00] classic:text-[#D46F4D]">
+                                            <UserCheck className="h-3 w-3" />
+                                            <span>Tu perfil</span>
+                                          </span>
+                                        ) : isLinked ? (
+                                          <span className="inline-flex items-center gap-1 font-semibold text-sky-700 dark:text-blue-400 classic:text-[#315E4E]">
+                                            <UserCheck className="h-3 w-3" />
+                                            <span>Cuenta vinculada</span>
+                                          </span>
+                                        ) : (
+                                          <span className="text-slate-400 dark:text-slate-500">
+                                            Sin cuenta vinculada
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex shrink-0 items-center gap-0.5">
+                                    {canClaim && (
+                                      <motion.button
+                                        whileTap={{ scale: 0.94 }}
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() =>
+                                          handleClaimParticipant(participant.id)
+                                        }
+                                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-60 dark:border-[#CCFF00]/30 dark:bg-[#CCFF00]/12 dark:text-[#CCFF00] classic:border-[#1E4638] classic:bg-[#1E4638] classic:text-[#FBF5E8]"
+                                      >
+                                        {claimingId === participant.id ? (
+                                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        ) : (
+                                          <Link2 className="h-3.5 w-3.5" />
+                                        )}
+                                        <span>Vincularme</span>
+                                      </motion.button>
+                                    )}
+
+                                    {isAdmin && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          disabled={isBusy}
+                                          onClick={() =>
+                                            triggerParticipantAvatarUpload(
+                                              participant.id
+                                            )
+                                          }
+                                          className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-emerald-600 disabled:opacity-50 dark:hover:bg-white/10 dark:hover:text-[#CCFF00]"
+                                          title="Subir foto del participante"
+                                          aria-label={`Subir foto de ${participant.name}`}
+                                        >
+                                          <Camera className="h-4 w-4" />
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          disabled={isBusy}
+                                          onClick={() =>
+                                            startEditingParticipant(participant)
+                                          }
+                                          className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50 dark:hover:bg-white/10 dark:hover:text-white"
+                                          title="Editar nombre"
+                                          aria-label={`Editar a ${participant.name}`}
+                                        >
+                                          <Pencil className="h-4 w-4" />
+                                        </button>
+
+                                        {isLinked && (
+                                          <button
+                                            type="button"
+                                            disabled={isBusy}
+                                            onClick={() =>
+                                              handleUnlinkParticipant(participant.id)
+                                            }
+                                            className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg text-slate-400 transition hover:bg-amber-50 hover:text-amber-700 disabled:opacity-50 dark:hover:bg-amber-500/15 dark:hover:text-amber-300"
+                                            title="Desvincular cuenta"
+                                            aria-label={`Desvincular cuenta de ${participant.name}`}
+                                          >
+                                            <Unlink className="h-4 w-4" />
+                                          </button>
+                                        )}
+
+                                        <button
+                                          type="button"
+                                          disabled={isBusy}
+                                          onClick={() =>
+                                            handleDeleteParticipant(participant.id)
+                                          }
+                                          className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                                          title="Eliminar participante"
+                                          aria-label={`Eliminar a ${participant.name}`}
+                                        >
+                                          <Trash2 className="h-4 w-4" />
+                                        </button>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {canOwnerToggleRole && (
+                                  <div className="flex items-center justify-end border-t border-slate-100 pt-2 dark:border-white/[0.06] classic:border-[#1E4638]/12">
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() =>
+                                        handleToggleAdminRole(
+                                          participant.user_id,
+                                          linkedMember.role
+                                        )
+                                      }
+                                      className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition disabled:opacity-50 ${
+                                        linkedMember.role === 'admin'
+                                          ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300'
+                                          : 'border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100 dark:border-violet-500/35 dark:bg-violet-500/15 dark:text-violet-300'
+                                      }`}
+                                    >
+                                      {updatingRoleUserId === participant.user_id ? (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                      ) : linkedMember.role === 'admin' ? (
+                                        <Shield className="h-3.5 w-3.5" />
+                                      ) : (
+                                        <ShieldCheck className="h-3.5 w-3.5" />
+                                      )}
+                                      <span>
+                                        {linkedMember.role === 'admin'
+                                          ? 'Quitar rol Admin'
+                                          : 'Promover a Admin'}
+                                      </span>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </motion.li>
+                        );
+                      })}
+                    </AnimatePresence>
                   </ul>
-                </div>
-              )}
+                )}
+
+                {spectatorMembers.length > 0 && (
+                  <div className="mt-5 border-t border-slate-200/80 pt-4 dark:border-white/[0.08] classic:border-[#1E4638]/15">
+                    <h3 className="mb-2.5 flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400 classic:text-[#4C6B5E]">
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>Espectadores / Otros miembros ({spectatorMembers.length})</span>
+                    </h3>
+                    <ul className="space-y-2">
+                      {spectatorMembers.map((m) => {
+                        const mName = m.profile?.display_name || 'Usuario';
+                        const mRoleMeta = getRoleMeta(m.role);
+                        const canToggle =
+                          isOwner && m.user_id !== user.id && m.role !== 'owner';
+                        const isRoleBusy = updatingRoleUserId === m.user_id;
+
+                        return (
+                          <li
+                            key={m.id}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-slate-50/70 px-3 py-2 dark:border-white/[0.06] dark:bg-white/[0.03] classic:border-[#1E4638]/15 classic:bg-[#EFE2CC]/60"
+                          >
+                            <div className="flex min-w-0 items-center gap-2">
+                              <Avatar
+                                name={mName}
+                                url={m.profile?.avatar_url}
+                                size="sm"
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-bold text-slate-800 dark:text-slate-200 classic:text-[#1E4638]">
+                                  {mName}
+                                </p>
+                                <span
+                                  className={`mt-0.5 inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${mRoleMeta.badgeClass}`}
+                                >
+                                  {mRoleMeta.label}
+                                </span>
+                              </div>
+                            </div>
+
+                            {canToggle && (
+                              <button
+                                type="button"
+                                disabled={isRoleBusy}
+                                onClick={() => handleToggleAdminRole(m.user_id, m.role)}
+                                className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl border border-violet-200 bg-violet-50 px-2.5 py-1 text-[11px] font-bold text-violet-700 hover:bg-violet-100 disabled:opacity-50 dark:border-violet-500/35 dark:bg-violet-500/15 dark:text-violet-300"
+                              >
+                                {isRoleBusy && (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                )}
+                                <span>
+                                  {m.role === 'admin' ? 'Quitar Admin' : 'Hacer Admin'}
+                                </span>
+                              </button>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+              </div>
             </div>
           </motion.aside>
         </div>
 
         <MatchResultModal
+          categoryName={tournament.config?.sport || tournament.name}
           isOpen={matchModalState.isOpen}
           match={matchModalState.match}
           siblingLeg={matchModalState.siblingLeg}

@@ -9,10 +9,12 @@ import {
   Minus,
   Pencil,
   Plus,
+  RotateCcw,
   Shuffle,
   Sparkles,
   Swords,
   Users,
+  X,
 } from 'lucide-react';
 import { resolveParticipantAvatar } from '../utils/avatarUpload';
 import {
@@ -61,7 +63,6 @@ export default function TeamManagerPanel({
     [participants]
   );
 
-  // Firma estable por contenido para evitar resets al re-renderizar durante el sorteo en vivo
   const savedTeamsSignature = useMemo(
     () => JSON.stringify(savedTeams),
     [savedTeams]
@@ -104,6 +105,48 @@ export default function TeamManagerPanel({
       });
     return map;
   }, [potAssignments, selectedPotSetId]);
+
+  // Ranuras equitativas por equipo
+  const slotCounts = useMemo(() => {
+    const n = participants.length;
+    const k = Math.max(2, teams.length);
+    const base = Math.floor(n / k);
+    const rem = n % k;
+    return teams.map((_, idx) => base + (idx < rem ? 1 : 0));
+  }, [participants.length, teams]);
+
+  // Participantes aún no asignados a ningún equipo
+  const unassignedParticipants = useMemo(
+    () => participants.filter((p) => !assignments[p.id]),
+    [participants, assignments]
+  );
+
+  // Autocompletar el último equipo automáticamente cuando los anteriores llenan sus ranuras
+  useEffect(() => {
+    if (!isEditing || participants.length === 0 || teams.length < 2) return;
+    if (unassignedParticipants.length === 0) return;
+
+    let allEarlierFilled = true;
+    for (let i = 0; i < teams.length - 1; i += 1) {
+      const teamId = teams[i].id;
+      const count = participants.filter((p) => assignments[p.id] === teamId).length;
+      if (count < slotCounts[i]) {
+        allEarlierFilled = false;
+        break;
+      }
+    }
+
+    if (allEarlierFilled) {
+      const lastTeamId = teams[teams.length - 1].id;
+      setAssignments((prev) => {
+        const next = { ...prev };
+        unassignedParticipants.forEach((p) => {
+          next[p.id] = lastTeamId;
+        });
+        return next;
+      });
+    }
+  }, [isEditing, participants, teams, assignments, slotCounts, unassignedParticipants]);
 
   function handleTeamCountChange(nextCountRaw) {
     const parsed = Number.parseInt(nextCountRaw, 10);
@@ -183,6 +226,23 @@ export default function TeamManagerPanel({
     if (next) setLiveDrawTargets(next);
   }
 
+  function handleAssignToTeam(playerId, teamId) {
+    if (!playerId) return;
+    setError('');
+    setAssignments((prev) => ({
+      ...prev,
+      [playerId]: teamId,
+    }));
+  }
+
+  function handleRemoveFromTeam(playerId) {
+    setAssignments((prev) => {
+      const next = { ...prev };
+      delete next[playerId];
+      return next;
+    });
+  }
+
   async function handleConfirmSave() {
     setError('');
     setNotice('');
@@ -220,8 +280,15 @@ export default function TeamManagerPanel({
       return;
     }
 
+    const prevY = typeof window !== 'undefined' ? window.scrollY : 0;
     await onSaveTeams?.(payload);
     setIsEditing(false);
+    // Evitar salto de scroll al final de la pantalla tras guardar equipos
+    if (typeof window !== 'undefined') {
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: Math.min(prevY, 220), behavior: 'instant' });
+      });
+    }
   }
 
   if (!isAdmin || (!isEditing && savedTeams.length > 0)) {
@@ -339,7 +406,7 @@ export default function TeamManagerPanel({
             Armar y Sortear Equipos
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 classic:text-[#4C6B5E]">
-            Elegí la cantidad de equipos, usá bombos si querés y sortealos en vivo o al instante.
+            Elegí jugadores directamente en las ranuras de cada equipo, o hacé sorteo rápido / en vivo.
           </p>
         </div>
 
@@ -374,6 +441,7 @@ export default function TeamManagerPanel({
             </div>
           )}
 
+          {/* Configuración de cantidad de equipos y bombos */}
           <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200/90 bg-slate-50/75 p-4 sm:grid-cols-2 dark:border-white/[0.08] dark:bg-white/[0.03] classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]">
             <div>
               <span className="mb-2 block text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400 classic:text-[#315E4E]">
@@ -442,6 +510,7 @@ export default function TeamManagerPanel({
             </div>
           </div>
 
+          {/* Botones de Sorteo */}
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <motion.button
               type="button"
@@ -466,125 +535,155 @@ export default function TeamManagerPanel({
             </motion.button>
           </div>
 
+          {/* Equipos directos con nombre editable + ranuras */}
           <div>
-            <span className="mb-2 block text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400 classic:text-[#315E4E]">
-              3. Nombres de los equipos
-            </span>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400 classic:text-[#315E4E]">
+                3. Equipos y ranuras ({unassignedParticipants.length} sin asignar)
+              </span>
+              {Object.keys(assignments).length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAssignments({});
+                    setNotice('');
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>Vaciar todos</span>
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {teams.map((team, idx) => {
-                const count = participantIds.filter(
-                  (pId) => assignments[pId] === team.id
-                ).length;
+                const isLastTeam = idx === teams.length - 1;
+                const members = participants.filter(
+                  (p) => assignments[p.id] === team.id
+                );
+                const targetSlots = Math.max(
+                  slotCounts[idx] || 1,
+                  members.length
+                );
+                const emptySlotsCount = Math.max(0, targetSlots - members.length);
+
                 return (
                   <div
                     key={team.id}
-                    className="flex min-h-[46px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 dark:border-white/[0.08] dark:bg-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#FFFBF4]"
+                    className="rounded-2xl border border-slate-200/90 bg-slate-50/75 p-3.5 dark:border-white/[0.08] dark:bg-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#FFFBF4]"
                   >
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-100 font-mono text-xs font-bold text-slate-600 dark:bg-white/10 dark:text-slate-200">
-                      {idx + 1}
-                    </span>
-                    <input
-                      type="text"
-                      maxLength={40}
-                      value={team.name}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setTeams((prev) =>
-                          prev.map((t) =>
-                            t.id === team.id ? { ...t, name: val } : t
-                          )
-                        );
-                      }}
-                      placeholder={`Equipo ${idx + 1}`}
-                      className="min-w-0 flex-1 bg-transparent text-sm font-bold text-slate-900 focus:outline-none dark:text-white classic:text-[#1E4638]"
-                    />
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-600 tabular-nums dark:bg-white/10 dark:text-slate-300">
-                      {count}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <span className="mb-2 block text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400 classic:text-[#315E4E]">
-              4. Asignación de jugadores (Manual o ajustar sorteo)
-            </span>
-            <div className="space-y-2">
-              {participants.map((player) => {
-                const assignedTeamId = assignments[player.id] || '';
-                const playerPot = activePotMap.get(player.id);
-
-                return (
-                  <div
-                    key={player.id}
-                    className="flex flex-col gap-2 rounded-xl border border-slate-200/90 bg-white/85 p-3 sm:flex-row sm:items-center sm:justify-between dark:border-white/[0.08] dark:bg-white/[0.03] classic:border-[#1E4638]/30 classic:bg-[#FBF5E8]"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Avatar
-                        name={player.name}
-                        url={resolveParticipantAvatar(player)}
-                        size="xs"
-                      />
-                      <span className="text-xs font-bold text-slate-900 dark:text-white classic:text-[#1E4638]">
-                        {player.name}
+                    {/* Nombre editable del equipo */}
+                    <div className="mb-2.5 flex items-center gap-2 border-b border-slate-200/80 pb-2 dark:border-white/[0.08] classic:border-[#1E4638]/20">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-emerald-500/15 font-mono text-xs font-extrabold text-emerald-700 dark:bg-[#CCFF00]/15 dark:text-[#CCFF00] classic:bg-[#1E4638] classic:text-[#FBF5E8]">
+                        {idx + 1}
                       </span>
-                      {playerPot && (
-                        <span
-                          className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${getPotBadgeColor(
-                            playerPot
-                          )}`}
-                        >
-                          B{playerPot}
-                        </span>
-                      )}
+                      <input
+                        type="text"
+                        maxLength={40}
+                        value={team.name}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setTeams((prev) =>
+                            prev.map((t) =>
+                              t.id === team.id ? { ...t, name: val } : t
+                            )
+                          );
+                        }}
+                        placeholder={`Equipo ${idx + 1}`}
+                        className="min-w-0 flex-1 bg-transparent text-sm font-black text-slate-900 focus:outline-none dark:text-white classic:text-[#1E4638]"
+                      />
+                      <span className="rounded-full bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-slate-600 tabular-nums dark:bg-white/10 dark:text-slate-300">
+                        {members.length}/{slotCounts[idx] || 0}
+                      </span>
                     </div>
 
-                    {teams.length <= 4 ? (
-                      <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap">
-                        {teams.map((team) => {
-                          const active = assignedTeamId === team.id;
-                          return (
-                            <button
-                              key={team.id}
-                              type="button"
-                              onClick={() =>
-                                setAssignments((prev) => ({
-                                  ...prev,
-                                  [player.id]: team.id,
-                                }))
-                              }
-                              className={`min-h-[38px] truncate rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
-                                active
-                                  ? 'border-emerald-600 bg-emerald-600 text-white dark:border-[#CCFF00] dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:border-[#1E4638] classic:bg-[#1E4638] classic:text-[#FBF5E8]'
-                                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
-                              }`}
-                            >
-                              {team.name.trim() || 'Equipo'}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <select
-                        value={assignedTeamId}
-                        onChange={(e) =>
-                          setAssignments((prev) => ({
-                            ...prev,
-                            [player.id]: e.target.value,
-                          }))
-                        }
-                        className="min-h-[40px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-800 dark:border-white/10 dark:bg-[#0B0E14] dark:text-white"
-                      >
-                        <option value="">Sin asignar</option>
-                        {teams.map((team) => (
-                          <option key={team.id} value={team.id}>
-                            {team.name.trim() || 'Equipo'}
-                          </option>
-                        ))}
-                      </select>
+                    {isLastTeam && unassignedParticipants.length > 0 && (
+                      <p className="mb-2 flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-[#CCFF00] classic:text-[#D46F4D]">
+                        <Sparkles className="h-3 w-3" />
+                        <span>Se completa automáticamente con los restantes</span>
+                      </p>
                     )}
+
+                    {/* Ranuras del equipo */}
+                    <div className="space-y-1.5">
+                      {members.map((player) => {
+                        const playerPot = activePotMap.get(player.id);
+                        return (
+                          <div
+                            key={player.id}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 dark:border-white/10 dark:bg-[#141923] classic:border-[#1E4638]/25 classic:bg-[#EFE2CC]"
+                          >
+                            <div className="flex min-w-0 items-center gap-2">
+                              <Avatar
+                                name={player.name}
+                                url={resolveParticipantAvatar(player)}
+                                size="xs"
+                              />
+                              <span className="truncate text-xs font-bold text-slate-900 dark:text-white classic:text-[#1E4638]">
+                                {player.name}
+                              </span>
+                              {playerPot && (
+                                <span
+                                  className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-bold ${getPotBadgeColor(
+                                    playerPot
+                                  )}`}
+                                >
+                                  B{playerPot}
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveFromTeam(player.id)}
+                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15"
+                              aria-label={`Quitar a ${player.name} de ${team.name}`}
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
+
+                      {Array.from({ length: emptySlotsCount }, (_, sIdx) => (
+                        <select
+                          key={`slot-${team.id}-${sIdx}`}
+                          value=""
+                          disabled={unassignedParticipants.length === 0}
+                          onChange={(e) =>
+                            handleAssignToTeam(e.target.value, team.id)
+                          }
+                          className="min-h-[38px] w-full rounded-xl border border-dashed border-slate-300 bg-white/80 px-2.5 py-1.5 text-xs font-semibold text-slate-600 focus:border-emerald-500 focus:outline-none disabled:opacity-45 dark:border-white/15 dark:bg-[#141923]/60 dark:text-slate-300"
+                        >
+                          <option value="">
+                            + Elegir jugador ({members.length + sIdx + 1})
+                          </option>
+                          {unassignedParticipants.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                        </select>
+                      ))}
+
+                      {emptySlotsCount === 0 &&
+                        unassignedParticipants.length > 0 && (
+                          <select
+                            value=""
+                            onChange={(e) =>
+                              handleAssignToTeam(e.target.value, team.id)
+                            }
+                            className="min-h-[34px] w-full rounded-xl border border-dashed border-slate-200 bg-transparent px-2.5 py-1 text-[11px] font-semibold text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-white/10"
+                          >
+                            <option value="">+ Agregar otro jugador</option>
+                            {unassignedParticipants.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                    </div>
                   </div>
                 );
               })}
@@ -624,7 +723,7 @@ export default function TeamManagerPanel({
         onConfirmDraw={(confirmedAssign) => {
           setAssignments(confirmedAssign);
           setNotice(
-            '¡Sorteo en vivo confirmado! Revisá los nombres y tocá "Guardar Equipos".'
+            '¡Sorteo en vivo confirmado! Revisá los equipos y tocá "Guardar Equipos".'
           );
         }}
       />

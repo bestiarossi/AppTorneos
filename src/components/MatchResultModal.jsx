@@ -72,6 +72,195 @@ function cleanZeroEntries(obj) {
   return out;
 }
 
+function isTrucoCategory(categoryName) {
+  return /truco/i.test(String(categoryName || ''));
+}
+
+/**
+ * Un cuadrado de 1 a 5 palitos/fósforos clásicos de Truco
+ */
+function TrucoMatchbox({ count = 0 }) {
+  const c = Math.max(0, Math.min(5, count));
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      className="h-11 w-11 sm:h-12 sm:w-12"
+      aria-label={`${c} puntos`}
+    >
+      {/* Guía tenue cuando está vacío */}
+      <rect
+        x="8"
+        y="8"
+        width="32"
+        height="32"
+        rx="2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeDasharray="3 3"
+        className="text-slate-300/60 dark:text-white/10 classic:text-[#1E4638]/20"
+      />
+      {/* 1: Arriba */}
+      {c >= 1 && (
+        <g>
+          <line
+            x1="8"
+            y1="8"
+            x2="40"
+            y2="8"
+            stroke="currentColor"
+            strokeWidth="4.2"
+            strokeLinecap="round"
+            className="text-amber-700 dark:text-[#CCFF00] classic:text-[#1E4638]"
+          />
+          <circle cx="40" cy="8" r="2.8" className="fill-rose-500 dark:fill-emerald-300 classic:fill-[#D46F4D]" />
+        </g>
+      )}
+      {/* 2: Derecha */}
+      {c >= 2 && (
+        <g>
+          <line
+            x1="40"
+            y1="8"
+            x2="40"
+            y2="40"
+            stroke="currentColor"
+            strokeWidth="4.2"
+            strokeLinecap="round"
+            className="text-amber-700 dark:text-[#CCFF00] classic:text-[#1E4638]"
+          />
+          <circle cx="40" cy="40" r="2.8" className="fill-rose-500 dark:fill-emerald-300 classic:fill-[#D46F4D]" />
+        </g>
+      )}
+      {/* 3: Abajo */}
+      {c >= 3 && (
+        <g>
+          <line
+            x1="40"
+            y1="40"
+            x2="8"
+            y2="40"
+            stroke="currentColor"
+            strokeWidth="4.2"
+            strokeLinecap="round"
+            className="text-amber-700 dark:text-[#CCFF00] classic:text-[#1E4638]"
+          />
+          <circle cx="8" cy="40" r="2.8" className="fill-rose-500 dark:fill-emerald-300 classic:fill-[#D46F4D]" />
+        </g>
+      )}
+      {/* 4: Izquierda */}
+      {c >= 4 && (
+        <g>
+          <line
+            x1="8"
+            y1="40"
+            x2="8"
+            y2="8"
+            stroke="currentColor"
+            strokeWidth="4.2"
+            strokeLinecap="round"
+            className="text-amber-700 dark:text-[#CCFF00] classic:text-[#1E4638]"
+          />
+          <circle cx="8" cy="8" r="2.8" className="fill-rose-500 dark:fill-emerald-300 classic:fill-[#D46F4D]" />
+        </g>
+      )}
+      {/* 5: Diagonal */}
+      {c >= 5 && (
+        <g>
+          <line
+            x1="10"
+            y1="38"
+            x2="38"
+            y2="10"
+            stroke="currentColor"
+            strokeWidth="4.2"
+            strokeLinecap="round"
+            className="text-emerald-600 dark:text-amber-300 classic:text-[#D46F4D]"
+          />
+          <circle cx="38" cy="10" r="2.8" className="fill-rose-600 dark:fill-white classic:fill-[#1E4638]" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
+function TrucoColumn({ player, score, onDelta }) {
+  const safeScore = Math.max(0, Number(score) || 0);
+  const malas = Math.min(15, safeScore);
+  const buenas = Math.max(0, Math.min(15, safeScore - 15));
+
+  const malasBoxes = [0, 1, 2].map((i) => Math.max(0, Math.min(5, malas - i * 5)));
+  const buenasBoxes = [0, 1, 2].map((i) =>
+    Math.max(0, Math.min(5, buenas - i * 5))
+  );
+
+  return (
+    <div className="flex flex-1 flex-col items-center justify-between rounded-2xl border border-slate-200/90 bg-slate-50/90 p-3 sm:p-4 dark:border-white/[0.08] dark:bg-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]">
+      {/* Nombre y puntaje numérico */}
+      <div className="flex w-full flex-col items-center border-b border-slate-200/80 pb-2 text-center dark:border-white/[0.08] classic:border-[#1E4638]/25">
+        <Avatar
+          name={player?.name || 'Jugador'}
+          url={resolveParticipantAvatar(player)}
+          size="sm"
+        />
+        <span className="mt-1 max-w-full truncate text-xs font-black text-slate-900 uppercase sm:text-sm dark:text-white classic:text-[#1E4638]">
+          {player?.name || 'Jugador'}
+        </span>
+        <span className="font-mono text-2xl font-black text-emerald-700 tabular-nums dark:text-[#CCFF00] classic:text-[#D46F4D]">
+          {safeScore}
+        </span>
+      </div>
+
+      {/* Palitos: Malas (1-15) + Línea divisoria + Buenas (16-30) */}
+      <div className="my-2 flex w-full flex-1 flex-col items-center justify-center gap-2">
+        <span className="text-[9px] font-black tracking-widest text-slate-400 uppercase">
+          Malas ({malas})
+        </span>
+        <div className="flex flex-col items-center gap-1.5">
+          {malasBoxes.map((cnt, idx) => (
+            <TrucoMatchbox key={`m-${idx}`} count={cnt} />
+          ))}
+        </div>
+
+        <div className="my-1 h-0.5 w-full max-w-[110px] rounded-full bg-slate-300 dark:bg-white/20 classic:bg-[#1E4638]" />
+
+        <span className="text-[9px] font-black tracking-widest text-emerald-600 uppercase dark:text-[#CCFF00] classic:text-[#D46F4D]">
+          Buenas ({buenas})
+        </span>
+        <div className="flex flex-col items-center gap-1.5">
+          {buenasBoxes.map((cnt, idx) => (
+            <TrucoMatchbox key={`b-${idx}`} count={cnt} />
+          ))}
+        </div>
+      </div>
+
+      {/* Controles -1 / +1 */}
+      <div className="mt-2 flex w-full items-center gap-2">
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.92 }}
+          disabled={safeScore <= 0}
+          onClick={() => onDelta(-1)}
+          className="flex min-h-[46px] flex-1 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 disabled:opacity-40 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+          aria-label={`Restar 1 a ${player?.name}`}
+        >
+          <Minus className="h-5 w-5" />
+        </motion.button>
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.92 }}
+          onClick={() => onDelta(1)}
+          className="flex min-h-[46px] flex-[1.7] items-center justify-center gap-1 rounded-xl bg-emerald-600 text-base font-black text-white shadow-md hover:bg-emerald-700 dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#D46F4D] classic:text-[#FBF5E8]"
+          aria-label={`Sumar 1 a ${player?.name}`}
+        >
+          <Plus className="h-5 w-5 stroke-[2.8]" />
+          <span>1</span>
+        </motion.button>
+      </div>
+    </div>
+  );
+}
+
 export default function MatchResultModal({
   isOpen,
   match,
@@ -82,6 +271,7 @@ export default function MatchResultModal({
   enabledStats = [],
   teamAPlayers = [],
   teamBPlayers = [],
+  categoryName = '',
   onClose,
   onSave,
   onReset,
@@ -94,14 +284,10 @@ export default function MatchResultModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  // Asignación rápida de goles y asistencias: { [participantId]: number }
   const [goalAllocations, setGoalAllocations] = useState({});
   const [assistAllocations, setAssistAllocations] = useState({});
-
-  // Picker rápido en modo En Vivo al sumar +1 gol
   const [liveScorerPrompt, setLiveScorerPrompt] = useState(null);
 
-  // Estado del Marcador en Vivo + Cronómetro
   const [clockType, setClockType] = useState('stopwatch');
   const [countdownMinutes, setCountdownMinutes] = useState(10);
   const [customMinutesInput, setCustomMinutesInput] = useState('10');
@@ -111,8 +297,10 @@ export default function MatchResultModal({
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
   const clockIntervalRef = useRef(null);
   const dialogRef = useRef(null);
+  const savedScrollYRef = useRef(0);
 
   const canUseFullscreen = useMemo(() => supportsNativeFullscreen(), []);
+  const isTruco = useMemo(() => isTrucoCategory(categoryName), [categoryName]);
   const trackGoals = enabledStats.includes('goals');
   const trackAssists = enabledStats.includes('assists');
 
@@ -160,7 +348,7 @@ export default function MatchResultModal({
         }
       }
     } catch {
-      // Fallback silencioso si el navegador bloquea fullscreen
+      // Fallback silencioso
     }
   }
 
@@ -212,7 +400,6 @@ export default function MatchResultModal({
         }
       }
     } else {
-      // Resultado por defecto 0 - 0
       setMode('exact');
       setScoreAInput('0');
       setScoreBInput('0');
@@ -221,9 +408,9 @@ export default function MatchResultModal({
     }
   }, [isOpen, match, siblingLeg, tournamentFormat]);
 
-  // Motor del cronómetro / cuenta regresiva
+  // Motor del cronómetro / cuenta regresiva (solo si NO es Truco)
   useEffect(() => {
-    if (!isOpen || !clockRunning) {
+    if (!isOpen || !clockRunning || isTruco) {
       if (clockIntervalRef.current) {
         clearInterval(clockIntervalRef.current);
         clockIntervalRef.current = null;
@@ -250,14 +437,20 @@ export default function MatchResultModal({
         clockIntervalRef.current = null;
       }
     };
-  }, [isOpen, clockRunning, clockType, countdownMinutes]);
+  }, [isOpen, clockRunning, clockType, countdownMinutes, isTruco]);
 
+  // Preservar posición exacta de scroll al abrir y cerrar el modal
   useEffect(() => {
     if (!isOpen) return;
+    savedScrollYRef.current = window.scrollY;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = prevOverflow;
+      const y = savedScrollYRef.current;
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: y, behavior: 'instant' });
+      });
     };
   }, [isOpen]);
 
@@ -297,7 +490,6 @@ export default function MatchResultModal({
     parsedA >= 0 &&
     parsedB >= 0;
 
-  // Auto-asignar goles en partidos individuales (1 solo jugador por lado)
   useEffect(() => {
     if (!isOpen || !trackGoals || !hasValidExactInputs) return;
     if (teamAPlayers.length === 1) {
@@ -445,7 +637,8 @@ export default function MatchResultModal({
       side === 'a'
         ? Math.max(0, Number.parseInt(scoreAInput || '0', 10) || 0)
         : Math.max(0, Number.parseInt(scoreBInput || '0', 10) || 0);
-    const nextVal = Math.max(0, currentVal + delta);
+    const maxCap = isTruco ? 30 : 999;
+    const nextVal = Math.max(0, Math.min(maxCap, currentVal + delta));
 
     if (side === 'a') {
       setScoreAInput(String(nextVal));
@@ -453,6 +646,11 @@ export default function MatchResultModal({
     } else {
       setScoreBInput(String(nextVal));
       if (scoreAInput === '') setScoreAInput('0');
+    }
+
+    if (isTruco) {
+      if (delta > 0 && nextVal > currentVal) playScoreSound();
+      return;
     }
 
     const sidePlayers = side === 'a' ? teamAPlayers : teamBPlayers;
@@ -465,7 +663,6 @@ export default function MatchResultModal({
 
       const eventId = `${Date.now()}-${Math.random()}`;
 
-      // Si hay registro de goles activo y múltiples jugadores en el equipo, preguntamos quién hizo el gol
       if ((trackGoals || trackAssists) && sidePlayers.length > 1) {
         setLiveEvents((prev) => [
           {
@@ -528,7 +725,7 @@ export default function MatchResultModal({
 
   function handleSelectLiveScorer(player) {
     if (!liveScorerPrompt) return;
-    const { eventId, side, players } = liveScorerPrompt;
+    const { eventId, players } = liveScorerPrompt;
 
     if (player) {
       setGoalAllocations((prev) => ({
@@ -900,7 +1097,9 @@ export default function MatchResultModal({
                 <div className="min-w-0">
                   <h2 className="truncate text-sm font-extrabold tracking-tight text-slate-900 uppercase sm:text-base dark:text-white classic:text-[#FBF5E8]">
                     {mode === 'live'
-                      ? 'Tablero en Vivo'
+                      ? isTruco
+                        ? 'Anotador de Truco'
+                        : 'Tablero en Vivo'
                       : match.status === 'completed'
                       ? 'Editar resultado'
                       : 'Cargar resultado'}
@@ -958,7 +1157,7 @@ export default function MatchResultModal({
                   : 'space-y-4 p-4 sm:space-y-5 sm:p-5'
               }`}
             >
-              {/* Barra superior de modos y contexto */}
+              {/* Barra superior de modos */}
               <div className="mx-auto w-full max-w-lg space-y-3">
                 {isTwoLegKnockout && siblingLeg && (
                   <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 px-3.5 py-2 text-center text-xs text-slate-600 dark:border-white/[0.08] dark:bg-[#0B0E14] dark:text-slate-300">
@@ -1024,8 +1223,10 @@ export default function MatchResultModal({
                         className="absolute inset-0 rounded-lg bg-white shadow-xs dark:bg-[#CCFF00] classic:bg-[#D46F4D]"
                       />
                     )}
-                    <Timer className="relative z-10 h-3.5 w-3.5" />
-                    <span className="relative z-10">En Vivo</span>
+                    {!isTruco && <Timer className="relative z-10 h-3.5 w-3.5" />}
+                    <span className="relative z-10">
+                      {isTruco ? 'Palitos' : 'En Vivo'}
+                    </span>
                   </button>
 
                   <button
@@ -1071,7 +1272,28 @@ export default function MatchResultModal({
               </div>
 
               <AnimatePresence mode="wait">
-                {mode === 'live' ? (
+                {mode === 'live' && isTruco ? (
+                  /* MODO EN VIVO TRUCO: SIN TIEMPO, CON PALITOS MALAS/BUENAS */
+                  <motion.div
+                    key="mode-live-truco"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.16 }}
+                    className="mx-auto flex w-full max-w-2xl flex-1 items-stretch gap-3"
+                  >
+                    <TrucoColumn
+                      player={playerA}
+                      score={parsedA}
+                      onDelta={(d) => handleLiveScoreDelta('a', d)}
+                    />
+                    <TrucoColumn
+                      player={playerB}
+                      score={parsedB}
+                      onDelta={(d) => handleLiveScoreDelta('b', d)}
+                    />
+                  </motion.div>
+                ) : mode === 'live' ? (
                   <motion.div
                     key="mode-live"
                     initial={{ opacity: 0, y: 6 }}
@@ -1328,7 +1550,6 @@ export default function MatchResultModal({
                       </div>
                     </div>
 
-                    {/* Timeline de anotaciones en vivo */}
                     {liveEvents.length > 0 && (
                       <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5 dark:border-white/[0.06] dark:bg-white/[0.03]">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -1421,7 +1642,6 @@ export default function MatchResultModal({
                       </div>
                     </div>
 
-                    {/* Panel rápido para repartir goles y asistencias */}
                     {showExactAllocationPanel && (
                       <div className="space-y-3 rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 dark:border-[#CCFF00]/25 dark:bg-[#0B0E14]/80 classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]">
                         <div className="flex items-center justify-between gap-2">
@@ -1480,7 +1700,6 @@ export default function MatchResultModal({
                                   )}
                               </div>
 
-                              {/* Goles */}
                               {trackGoals && (
                                 <div className="space-y-1.5">
                                   <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-slate-400">
@@ -1554,7 +1773,6 @@ export default function MatchResultModal({
                                 </div>
                               )}
 
-                              {/* Asistencias */}
                               {trackAssists && grp.players.length > 1 && (
                                 <div className="space-y-1.5 pt-1">
                                   <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-slate-400">

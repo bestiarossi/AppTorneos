@@ -78,9 +78,10 @@ export default function SubtournamentDetailView({
     [subtournament.config]
   );
 
+  // Al entrar: si es por equipos y aún no se armaron, abre Equipos; si ya hay equipos o es individual, abre Tabla primero.
   const [innerTab, setInnerTab] = useState(() => {
     if (isTeamBased && entries.length === 0) return 'teams';
-    return subtournament.format === 'manual' ? 'manual' : 'matches';
+    return subtournament.format === 'manual' ? 'manual' : 'standings';
   });
   const [savingTeams, setSavingTeams] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -246,7 +247,6 @@ export default function SubtournamentDetailView({
     return map;
   }, [entryMembers]);
 
-  // Jugadores individuales de cada lado para el modal de resultado
   const getPlayersForEntryId = useCallback(
     (entryId) => {
       if (!entryId) return [];
@@ -385,6 +385,8 @@ export default function SubtournamentDetailView({
       }
 
       await onRefreshData();
+      // Una vez guardados los equipos, mostrar Tabla primero
+      setInnerTab(subtournament.format === 'manual' ? 'manual' : 'standings');
     } catch (err) {
       setActionError(err?.message || 'No se pudieron guardar los equipos.');
     } finally {
@@ -612,7 +614,6 @@ export default function SubtournamentDetailView({
 
     if (updateError) throw updateError;
 
-    // Sincronizar delta de goles/asistencias en subtournament_player_stats
     if (enabledStats.length > 0) {
       const playerLookup = new Map();
       [...modalTeamAPlayers, ...modalTeamBPlayers].forEach((pl) => {
@@ -673,7 +674,6 @@ export default function SubtournamentDetailView({
 
     if (resetError) throw resetError;
 
-    // Revertir goles/asistencias que había sumado este partido
     if (enabledStats.length > 0) {
       await applyMatchPlayerEventsDelta({
         tournamentId: subtournament.tournament_id,
@@ -867,23 +867,6 @@ export default function SubtournamentDetailView({
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
-          <WhatsAppShareButton
-            compact
-            label="WhatsApp"
-            getText={() =>
-              buildSubtournamentWhatsAppText(
-                tournamentName,
-                matchday,
-                subtournament,
-                entries,
-                entryMembers,
-                subMatches,
-                subEliminations,
-                participantMap
-              )
-            }
-          />
-
           {isAdmin && (
             <>
               {!isCompleted ? (
@@ -1150,24 +1133,9 @@ export default function SubtournamentDetailView({
         </div>
       )}
 
-      {/* Contenedor con pestañas internas */}
+      {/* Contenedor con pestañas internas (Tabla y Cruces primero) */}
       <div className="rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/70">
         <div className="flex overflow-x-auto border-b border-slate-200 px-2 pt-1 dark:border-slate-800">
-          {isTeamBased && (
-            <button
-              type="button"
-              onClick={() => setInnerTab('teams')}
-              className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 border-b-2 px-4 py-2.5 text-xs font-bold transition sm:text-sm ${
-                innerTab === 'teams'
-                  ? 'border-emerald-600 text-emerald-700 dark:border-[#CCFF00] dark:text-[#CCFF00]'
-                  : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400'
-              }`}
-            >
-              <Users className="h-4 w-4" />
-              <span>Equipos ({entries.length})</span>
-            </button>
-          )}
-
           {subtournament.format === 'manual' ? (
             <button
               type="button"
@@ -1185,6 +1153,19 @@ export default function SubtournamentDetailView({
             <>
               <button
                 type="button"
+                onClick={() => setInnerTab('standings')}
+                className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 border-b-2 px-4 py-2.5 text-xs font-bold transition sm:text-sm ${
+                  innerTab === 'standings'
+                    ? 'border-emerald-600 text-emerald-700 dark:border-[#CCFF00] dark:text-[#CCFF00]'
+                    : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                }`}
+              >
+                <Table2 className="h-4 w-4" />
+                <span>Tabla</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setInnerTab('matches')}
                 className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 border-b-2 px-4 py-2.5 text-xs font-bold transition sm:text-sm ${
                   innerTab === 'matches'
@@ -1198,23 +1179,25 @@ export default function SubtournamentDetailView({
                     ? 'Eliminaciones'
                     : subtournament.format === 'group_stage'
                     ? 'Grupos y Cruces'
-                    : 'Cruces / Partidos'}
+                    : 'Cruces'}
                 </span>
               </button>
-
-              <button
-                type="button"
-                onClick={() => setInnerTab('standings')}
-                className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 border-b-2 px-4 py-2.5 text-xs font-bold transition sm:text-sm ${
-                  innerTab === 'standings'
-                    ? 'border-emerald-600 text-emerald-700 dark:border-[#CCFF00] dark:text-[#CCFF00]'
-                    : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400'
-                }`}
-              >
-                <Table2 className="h-4 w-4" />
-                <span>Tabla interna</span>
-              </button>
             </>
+          )}
+
+          {isTeamBased && (
+            <button
+              type="button"
+              onClick={() => setInnerTab('teams')}
+              className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 border-b-2 px-4 py-2.5 text-xs font-bold transition sm:text-sm ${
+                innerTab === 'teams'
+                  ? 'border-emerald-600 text-emerald-700 dark:border-[#CCFF00] dark:text-[#CCFF00]'
+                  : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400'
+              }`}
+            >
+              <Users className="h-4 w-4" />
+              <span>Equipos ({entries.length})</span>
+            </button>
           )}
 
           {(enabledStats.length > 0 || isAdmin) && (
@@ -1384,6 +1367,26 @@ export default function SubtournamentDetailView({
         </div>
       </div>
 
+      {/* Compartir por WhatsApp siempre abajo */}
+      <div className="flex justify-end pt-1">
+        <WhatsAppShareButton
+          compact
+          label="Compartir subtorneo por WhatsApp"
+          getText={() =>
+            buildSubtournamentWhatsAppText(
+              tournamentName,
+              matchday,
+              subtournament,
+              entries,
+              entryMembers,
+              subMatches,
+              subEliminations,
+              participantMap
+            )
+          }
+        />
+      </div>
+
       <MatchResultModal
         isOpen={matchModalState.isOpen}
         match={matchModalState.match}
@@ -1394,6 +1397,7 @@ export default function SubtournamentDetailView({
         enabledStats={enabledStats}
         teamAPlayers={modalTeamAPlayers}
         teamBPlayers={modalTeamBPlayers}
+        categoryName={currentCategory || subtournament.name}
         onClose={() =>
           setMatchModalState({ isOpen: false, match: null, siblingLeg: null })
         }
