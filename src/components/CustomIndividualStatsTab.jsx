@@ -204,21 +204,13 @@ export default function CustomIndividualStatsTab({
                 key={`${cat.key}-${statId}`}
                 className="border-y border-slate-200/80 dark:border-white/[0.08] classic:border-[#1E4638]/25"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 py-2.5 dark:border-white/[0.08] classic:border-[#1E4638]/20">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 py-2.5 dark:border-white/[0.08] classic:border-[#184234]/15">
                   <div className="flex items-center gap-2">
                     <span className="text-base leading-none">{meta.emoji}</span>
-                    <h3 className="text-xs font-black tracking-tight text-slate-900 uppercase sm:text-sm dark:text-white classic:text-[#1E4638]">
+                    <h3 className="text-xs font-black tracking-tight text-slate-900 uppercase sm:text-sm dark:text-white classic:text-[#132E25]">
                       {meta.tableTitle} — {cat.name}
                     </h3>
                   </div>
-
-                  {rows.length > 0 && (
-                    <WhatsAppShareButton
-                      compact
-                      label="WhatsApp"
-                      getText={() => buildWhatsAppText(cat.name, meta, rows)}
-                    />
-                  )}
                 </div>
 
                 {rows.length === 0 ? (
@@ -340,6 +332,16 @@ export default function CustomIndividualStatsTab({
                         </div>
                       );
                     })}
+                  </div>
+                )}
+
+                {rows.length > 0 && (
+                  <div className="flex justify-end pt-2.5 pb-1">
+                    <WhatsAppShareButton
+                      compact
+                      label="Compartir por WhatsApp"
+                      getText={() => buildWhatsAppText(cat.name, meta, rows)}
+                    />
                   </div>
                 )}
               </div>

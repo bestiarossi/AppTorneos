@@ -195,19 +195,41 @@ function TrucoColumn({ player, score, onDelta }) {
   );
 
   return (
-    <div className="flex flex-1 flex-col items-center justify-between rounded-2xl border border-slate-200/90 bg-slate-50/90 p-3 sm:p-4 dark:border-white/[0.08] dark:bg-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]">
+    <motion.div
+      role="button"
+      tabIndex={0}
+      whileTap={{ scale: 0.985 }}
+      onClick={() => onDelta(1)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onDelta(1);
+        }
+      }}
+      aria-label={`Sumar 1 punto a ${player?.name || 'Jugador'}`}
+      className="flex flex-1 cursor-pointer flex-col items-center justify-between rounded-2xl border border-slate-200/90 bg-slate-50/90 p-3 select-none transition active:border-emerald-400 active:bg-emerald-50/50 sm:p-4 dark:border-white/[0.08] dark:bg-[#0B0E14] dark:active:border-[#CCFF00]/50 classic:border classic:border-[#184234]/18 classic:bg-[#FAF7F0] classic:active:border-[#C85A38]"
+    >
       {/* Nombre y puntaje numérico */}
-      <div className="flex w-full flex-col items-center border-b border-slate-200/80 pb-2 text-center dark:border-white/[0.08] classic:border-[#1E4638]/25">
+      <div className="flex w-full flex-col items-center border-b border-slate-200/80 pb-2 text-center dark:border-white/[0.08] classic:border-[#184234]/15">
         <Avatar
           name={player?.name || 'Jugador'}
           url={resolveParticipantAvatar(player)}
           size="sm"
         />
-        <span className="mt-1 max-w-full truncate text-xs font-black text-slate-900 uppercase sm:text-sm dark:text-white classic:text-[#1E4638]">
+        <span className="mt-1 max-w-full truncate text-xs font-black text-slate-900 uppercase sm:text-sm dark:text-white classic:text-[#132E25]">
           {player?.name || 'Jugador'}
         </span>
-        <span className="font-mono text-2xl font-black text-emerald-700 tabular-nums dark:text-[#CCFF00] classic:text-[#D46F4D]">
+        <motion.span
+          key={safeScore}
+          initial={{ scale: 1.25 }}
+          animate={{ scale: 1 }}
+          transition={{ type: 'spring', stiffness: 450, damping: 20 }}
+          className="font-mono text-2xl font-black text-emerald-700 tabular-nums dark:text-[#CCFF00] classic:text-[#C85A38]"
+        >
           {safeScore}
+        </motion.span>
+        <span className="text-[9px] font-bold tracking-wider text-slate-400 uppercase dark:text-slate-500 classic:text-[#425E53]">
+          Tocá este lado para +1
         </span>
       </div>
 
@@ -222,9 +244,9 @@ function TrucoColumn({ player, score, onDelta }) {
           ))}
         </div>
 
-        <div className="my-1 h-0.5 w-full max-w-[110px] rounded-full bg-slate-300 dark:bg-white/20 classic:bg-[#1E4638]" />
+        <div className="my-1 h-0.5 w-full max-w-[110px] rounded-full bg-slate-300 dark:bg-white/20 classic:bg-[#184234]/35" />
 
-        <span className="text-[9px] font-black tracking-widest text-emerald-600 uppercase dark:text-[#CCFF00] classic:text-[#D46F4D]">
+        <span className="text-[9px] font-black tracking-widest text-emerald-600 uppercase dark:text-[#CCFF00] classic:text-[#C85A38]">
           Buenas ({buenas})
         </span>
         <div className="flex flex-col items-center gap-1.5">
@@ -240,8 +262,11 @@ function TrucoColumn({ player, score, onDelta }) {
           type="button"
           whileTap={{ scale: 0.92 }}
           disabled={safeScore <= 0}
-          onClick={() => onDelta(-1)}
-          className="flex min-h-[46px] flex-1 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 disabled:opacity-40 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelta(-1);
+          }}
+          className="flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 disabled:opacity-40 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 classic:border-[#184234]/20 classic:bg-white classic:text-[#132E25]"
           aria-label={`Restar 1 a ${player?.name}`}
         >
           <Minus className="h-5 w-5" />
@@ -249,15 +274,18 @@ function TrucoColumn({ player, score, onDelta }) {
         <motion.button
           type="button"
           whileTap={{ scale: 0.92 }}
-          onClick={() => onDelta(1)}
-          className="flex min-h-[46px] flex-[1.7] items-center justify-center gap-1 rounded-xl bg-emerald-600 text-base font-black text-white shadow-md hover:bg-emerald-700 dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#D46F4D] classic:text-[#FBF5E8]"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelta(1);
+          }}
+          className="flex min-h-[44px] flex-[1.7] items-center justify-center gap-1 rounded-xl bg-emerald-600 text-base font-black text-white shadow-md hover:bg-emerald-700 dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#C85A38] classic:text-white"
           aria-label={`Sumar 1 a ${player?.name}`}
         >
           <Plus className="h-5 w-5 stroke-[2.8]" />
           <span>1</span>
         </motion.button>
       </div>
-    </div>
+    </motion.div>
   );
 }
 

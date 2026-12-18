@@ -174,11 +174,11 @@ export default function Navbar({
             {onToggleTheme && (
               <motion.button
                 type="button"
-                onClick={onToggleTheme}
-                whileTap={{ scale: 0.94 }}
+                onClick={(e) => onToggleTheme(e)}
+                whileTap={{ scale: 0.92 }}
                 aria-label={themeMeta.next}
                 title={themeMeta.next}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200/90 bg-slate-100/80 px-2.5 py-2 text-[11px] font-extrabold tracking-wider text-slate-700 uppercase transition hover:border-emerald-500/40 hover:bg-white dark:border-white/[0.08] dark:bg-white/5 dark:text-slate-200 dark:hover:border-[#CCFF00]/40 dark:hover:bg-white/10 classic:border-2 classic:border-[#D9A441] classic:bg-[#285947] classic:text-[#FBF5E8] classic:shadow-[2px_2px_0_#143026] classic:hover:bg-[#316B56]"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200/90 bg-slate-100/80 px-2.5 py-2 text-[11px] font-extrabold tracking-wider text-slate-700 uppercase transition hover:border-emerald-500/40 hover:bg-white dark:border-white/[0.08] dark:bg-white/5 dark:text-slate-200 dark:hover:border-[#CCFF00]/40 dark:hover:bg-white/10 classic:border classic:border-[#D9A441]/60 classic:bg-[#245342] classic:text-[#FAF7F0] classic:hover:bg-[#2C634F]"
               >
                 <AnimatePresence mode="wait" initial={false}>
                   {isDark ? (

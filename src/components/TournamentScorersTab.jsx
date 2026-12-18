@@ -599,22 +599,16 @@ export default function TournamentScorersTab({
             return (
               <div
                 key={statId}
-                className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs dark:border-white/[0.08] dark:bg-[#141923] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]"
+                className="border-y border-slate-200/80 dark:border-white/[0.08] classic:border-[#184234]/16"
               >
                 {/* Header de la tabla individual */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/85 px-4 py-3 dark:border-white/[0.08] dark:bg-[#0B0E14]/70 classic:border-b-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 py-2.5 dark:border-white/[0.08] classic:border-[#184234]/15">
                   <div className="flex items-center gap-2">
                     <span className="text-lg leading-none">{meta.emoji}</span>
-                    <h3 className="text-sm font-black tracking-tight text-slate-900 uppercase dark:text-white classic:text-[#1E4638]">
+                    <h3 className="text-sm font-black tracking-tight text-slate-900 uppercase dark:text-white classic:text-[#132E25]">
                       {meta.tableTitle}
                     </h3>
                   </div>
-
-                  <WhatsAppShareButton
-                    compact
-                    label="WhatsApp"
-                    getText={() => buildWhatsAppTextForStat(meta)}
-                  />
                 </div>
 
                 {/* Filas grandes */}
@@ -723,6 +717,14 @@ export default function TournamentScorersTab({
                       </div>
                     );
                   })}
+                </div>
+
+                <div className="flex justify-end pt-2.5 pb-1">
+                  <WhatsAppShareButton
+                    compact
+                    label="Compartir por WhatsApp"
+                    getText={() => buildWhatsAppTextForStat(meta)}
+                  />
                 </div>
               </div>
             );

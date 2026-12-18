@@ -85,11 +85,32 @@ export default function App() {
     }
   }, [isDark, theme]);
 
-  function toggleTheme() {
-    setTheme((prev) => {
-      const idx = THEME_CYCLE.indexOf(prev);
-      return THEME_CYCLE[(idx + 1) % THEME_CYCLE.length];
-    });
+  function toggleTheme(event) {
+    const nextIdx = (THEME_CYCLE.indexOf(theme) + 1) % THEME_CYCLE.length;
+    const nextTheme = THEME_CYCLE[nextIdx];
+
+    if (typeof document !== 'undefined') {
+      const x = event?.clientX ?? window.innerWidth - 64;
+      const y = event?.clientY ?? 32;
+      document.documentElement.style.setProperty('--theme-x', `${x}px`);
+      document.documentElement.style.setProperty('--theme-y', `${y}px`);
+
+      if (
+        typeof document.startViewTransition === 'function' &&
+        !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      ) {
+        document.startViewTransition(() => {
+          const root = document.documentElement;
+          root.classList.remove('dark', 'classic');
+          if (nextTheme === 'dark') root.classList.add('dark');
+          else if (nextTheme === 'classic') root.classList.add('classic');
+          setTheme(nextTheme);
+        });
+        return;
+      }
+    }
+
+    setTheme(nextTheme);
   }
 
   const loadUserProfile = useCallback(async (user) => {

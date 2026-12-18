@@ -175,9 +175,10 @@ export default function Dashboard({
 
         <motion.button
           whileTap={{ scale: 0.97 }}
+          whileHover={{ scale: 1.02 }}
           type="button"
           onClick={() => setIsCreateModalOpen(true)}
-          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 py-2.5 text-xs font-extrabold tracking-wider text-white uppercase shadow-md shadow-emerald-600/20 transition hover:from-emerald-500 hover:to-teal-500 dark:bg-[#CCFF00] dark:bg-none dark:text-[#0B0E14] dark:shadow-[0_0_24px_-6px_rgba(204,255,0,0.45)] dark:hover:bg-[#d9ff33] classic:border-2 classic:border-[#1E4638] classic:bg-[#D46F4D] classic:bg-none classic:text-[#FBF5E8] classic:shadow-[3px_3px_0_#1E4638] classic:hover:bg-[#df7b59]"
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 py-2.5 text-xs font-extrabold tracking-wider text-white uppercase shadow-md shadow-emerald-600/20 transition hover:from-emerald-500 hover:to-teal-500 dark:bg-[#CCFF00] dark:bg-none dark:text-[#0B0E14] dark:shadow-[0_0_24px_-6px_rgba(204,255,0,0.45)] dark:hover:bg-[#d9ff33] classic:bg-[#C85A38] classic:bg-none classic:text-white classic:shadow-sm classic:hover:bg-[#b54e2e]"
         >
           <Plus className="h-4 w-4 stroke-[2.5]" />
           <span>Crear Torneo</span>
@@ -241,82 +242,114 @@ export default function Dashboard({
 
             const isSingle = count === 1;
             const isDouble = count === 2;
+            const isLiveDraw = Boolean(tournament.config?.live_draw?.active);
 
             return (
               <motion.button
                 key={tournament.id}
                 type="button"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.22, delay: Math.min(idx * 0.04, 0.28) }}
-                whileHover={{ y: -3 }}
+                initial={{ opacity: 0, y: 14, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{
+                  type: 'spring',
+                  stiffness: 340,
+                  damping: 26,
+                  delay: Math.min(idx * 0.055, 0.32),
+                }}
+                whileHover={{ y: -4, scale: 1.01 }}
                 whileTap={{ scale: 0.985 }}
                 onClick={() => onSelectTournament(tournament.id)}
-                className={`glass-card group relative flex flex-col justify-between overflow-hidden rounded-2xl text-left transition hover:shadow-xl dark:hover:border-white/20 ${
+                className={`glass-card group relative flex flex-col justify-between overflow-hidden rounded-2xl text-left transition-shadow duration-300 hover:shadow-xl dark:hover:border-white/20 dark:hover:shadow-[0_18px_40px_-14px_rgba(204,255,0,0.14)] classic:hover:border-[#C85A38]/45 classic:hover:shadow-[0_14px_30px_-14px_rgba(19,46,37,0.25)] ${
                   isSingle
                     ? 'min-h-[220px] p-6 sm:p-8'
                     : isDouble
                     ? 'min-h-[195px] p-6'
-                    : 'min-h-[175px] p-5'
+                    : 'min-h-[180px] p-5'
                 } ${sportTheme.accentBorder}`}
               >
+                {/* Cinta superior temática */}
                 <div
                   className={`pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r ${sportTheme.cardRibbon}`}
                 />
 
-                <span
+                {/* Fondo sutil temático con gradiente */}
+                <div
+                  className={`pointer-events-none absolute inset-0 bg-gradient-to-br opacity-60 transition-opacity duration-300 group-hover:opacity-100 ${sportTheme.heroGradient} classic:opacity-35`}
+                />
+
+                {/* Brillo diagonal sutil en hover */}
+                <div className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/3 bg-gradient-to-r from-transparent via-white/25 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100 group-hover:card-sheen-sweep dark:via-white/10" />
+
+                {/* Marca de agua deportiva con flotación sutil */}
+                <motion.span
                   aria-hidden="true"
-                  className={`pointer-events-none absolute -right-2 bottom-10 opacity-[0.08] transition-transform duration-300 select-none group-hover:scale-110 group-hover:-rotate-6 dark:opacity-[0.07] classic:opacity-[0.14] ${
+                  animate={{
+                    y: [0, -6, 0],
+                    rotate: [0, -4, 0],
+                  }}
+                  transition={{
+                    duration: 5.5 + (idx % 3) * 1.1,
+                    repeat: Infinity,
+                    ease: 'easeInOut',
+                  }}
+                  className={`pointer-events-none absolute -right-2 bottom-9 opacity-[0.1] select-none transition-transform duration-300 group-hover:scale-115 dark:opacity-[0.09] classic:opacity-[0.12] ${
                     isSingle ? 'text-8xl sm:text-9xl' : 'text-7xl'
                   }`}
                 >
                   {sportTheme.emoji}
-                </span>
+                </motion.span>
 
                 <div className="relative z-10">
-                  <div className="mb-4 flex flex-wrap items-center justify-between gap-1.5">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold tracking-wide uppercase ${roleMeta.badgeClass}`}
-                    >
-                      {renderRoleIcon(role)}
-                      <span>{roleMeta.label}</span>
-                    </span>
+                  <div className="mb-3.5 flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide uppercase ${roleMeta.badgeClass}`}
+                      >
+                        {renderRoleIcon(role)}
+                        <span>{roleMeta.label}</span>
+                      </span>
+
+                      {isLiveDraw && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-black tracking-wider text-rose-600 uppercase dark:bg-[#CCFF00]/20 dark:text-[#CCFF00]">
+                          <span className="h-1.5 w-1.5 animate-ping rounded-full bg-current" />
+                          <span>En vivo</span>
+                        </span>
+                      )}
+                    </div>
 
                     <div className="flex items-center gap-1.5">
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold ${sportTheme.badgeClass}`}
-                      >
-                        <span>{sportTheme.emoji}</span>
-                        <span className="hidden sm:inline">{sportTheme.label}</span>
-                      </span>
-
-                      <span
-                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${formatMeta.badgeClass}`}
+                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide uppercase ${formatMeta.badgeClass}`}
                       >
                         {formatMeta.label}
                       </span>
                     </div>
                   </div>
 
-                  <div className="mb-3">
-                    <h3
-                      className={`line-clamp-2 leading-[1.1] font-black tracking-tight text-slate-900 uppercase transition-colors group-hover:text-emerald-700 dark:text-white dark:group-hover:text-[#CCFF00] classic:text-[#1E4638] classic:group-hover:text-[#D46F4D] ${
-                        isSingle
-                          ? 'text-2xl sm:text-3xl'
-                          : isDouble
-                          ? 'text-xl sm:text-2xl'
-                          : 'text-xl sm:text-[22px]'
-                      }`}
-                    >
-                      {tournament.name}
-                    </h3>
-                    <div
-                      className={`mt-2.5 h-1 rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-300 dark:bg-[#CCFF00] dark:bg-none dark:shadow-[0_0_12px_rgba(204,255,0,0.6)] classic:bg-[#D46F4D] classic:bg-none ${
-                        isSingle
-                          ? 'w-14 group-hover:w-24'
-                          : 'w-10 group-hover:w-16'
-                      }`}
-                    />
+                  <div className="mb-3 flex items-start gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200/80 bg-white/90 text-2xl shadow-2xs transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6 dark:border-white/10 dark:bg-white/[0.06] classic:border-[#184234]/15 classic:bg-[#FAF7F0]">
+                      {sportTheme.emoji}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h3
+                        className={`line-clamp-2 leading-[1.12] font-black tracking-tight text-slate-900 uppercase transition-colors group-hover:text-emerald-700 dark:text-white dark:group-hover:text-[#CCFF00] classic:text-[#132E25] classic:group-hover:text-[#C85A38] ${
+                          isSingle
+                            ? 'text-2xl sm:text-3xl'
+                            : isDouble
+                            ? 'text-xl sm:text-2xl'
+                            : 'text-lg sm:text-xl'
+                        }`}
+                      >
+                        {tournament.name}
+                      </h3>
+                      <div
+                        className={`mt-2 h-1 rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-300 dark:bg-[#CCFF00] dark:bg-none dark:shadow-[0_0_12px_rgba(204,255,0,0.6)] classic:bg-[#C85A38] classic:bg-none ${
+                          isSingle
+                            ? 'w-14 group-hover:w-28'
+                            : 'w-10 group-hover:w-20'
+                        }`}
+                      />
+                    </div>
                   </div>
 
                   {configItems.length > 0 && (
@@ -324,7 +357,7 @@ export default function Dashboard({
                       {configItems.slice(0, isSingle ? 4 : 2).map((item, cIdx) => (
                         <span
                           key={cIdx}
-                          className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:bg-white/[0.06] dark:text-slate-300 classic:border classic:border-[#1E4638]/20 classic:bg-[#EFE2CC] classic:text-[#1E4638]"
+                          className="rounded-lg bg-slate-100/90 px-2.5 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-white/[0.06] dark:text-slate-300 classic:bg-[#F1EADF] classic:text-[#274C3F]"
                         >
                           {item}
                         </span>
@@ -333,31 +366,27 @@ export default function Dashboard({
                   )}
                 </div>
 
-                <div className="relative z-10 mt-6 flex items-center justify-between border-t border-slate-100 pt-3.5 text-xs text-slate-500 dark:border-white/[0.06] dark:text-slate-400 classic:border-[#1E4638]/15 classic:text-[#4C6B5E]">
-                  <div className="flex items-center gap-3 tabular-nums">
-                    <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-slate-700 dark:text-slate-200 classic:text-[#1E4638]">
-                      <Users className="h-3.5 w-3.5 text-slate-400 classic:text-[#D46F4D]" />
+                <div className="relative z-10 mt-5 flex items-center justify-between border-t border-slate-200/70 pt-3 text-xs text-slate-500 dark:border-white/[0.06] dark:text-slate-400 classic:border-[#184234]/12 classic:text-[#425E53]">
+                  <div className="flex items-center gap-2.5 tabular-nums">
+                    <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-slate-700 dark:text-slate-200 classic:text-[#132E25]">
+                      <Users className="h-3.5 w-3.5 text-slate-400 classic:text-[#C85A38]" />
                       {participantCount}{' '}
                       <span className="font-sans font-semibold text-slate-500 dark:text-slate-400">
                         {participantCount === 1 ? 'jugador' : 'jugadores'}
                       </span>
                     </span>
-                    <span className="hidden rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-500 sm:inline dark:bg-white/[0.05] dark:text-slate-400 classic:bg-[#EFE2CC] classic:text-[#1E4638]">
-                      #{tournament.invite_code}
-                    </span>
+                    {tournament.created_at && (
+                      <span className="hidden text-[11px] text-slate-400 sm:inline dark:text-slate-500 classic:text-[#5E796F]">
+                        · {formatShortDate(tournament.created_at)}
+                      </span>
+                    )}
                   </div>
 
-                  <span className="inline-flex items-center gap-1 text-xs font-extrabold tracking-wider text-emerald-600 uppercase dark:text-[#CCFF00] classic:text-[#D46F4D]">
-                    <span>Entrar al torneo</span>
-                    <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                  <span className="inline-flex items-center gap-1 text-xs font-extrabold tracking-wider text-emerald-600 uppercase dark:text-[#CCFF00] classic:text-[#C85A38]">
+                    <span>Entrar</span>
+                    <ChevronRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
                   </span>
                 </div>
-
-                {tournament.created_at && (
-                  <p className="relative z-10 mt-2 text-[11px] font-medium text-slate-400 dark:text-slate-500 classic:text-[#607D71]">
-                    Creado el {formatShortDate(tournament.created_at)}
-                  </p>
-                )}
               </motion.button>
             );
           })}

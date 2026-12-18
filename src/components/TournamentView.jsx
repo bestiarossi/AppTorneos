@@ -134,7 +134,7 @@ export default function TournamentView({
   const [error, setError] = useState('');
 
   const [activeTab, setActiveTab] = useState('standings');
-  const [statsSubTab, setStatsSubTab] = useState('summary'); // 'summary' | 'individual' | 'stats'
+  const [statsSubTab, setStatsSubTab] = useState('stats'); // 'stats' | 'individual' | 'summary'
   const [savingTeams, setSavingTeams] = useState(false);
   const [liveDrawState, setLiveDrawState] = useState(null);
   const [spectatorDrawOpen, setSpectatorDrawOpen] = useState(false);
@@ -477,7 +477,7 @@ export default function TournamentView({
     setShareModalOpen(false);
     setSpectatorDrawOpen(false);
     setLiveDrawState(null);
-    setStatsSubTab('summary');
+    setStatsSubTab('stats');
     loadTournamentData();
   }, [loadTournamentData]);
 
@@ -2235,9 +2235,9 @@ export default function TournamentView({
 
                     {activeTab === 'stats' && (
                       <div className="space-y-4">
-                        {/* Sub-tabs de Estadísticas (siempre en una sola línea) */}
+                        {/* Sub-tabs de Estadísticas (siempre en una sola línea, Generales primero) */}
                         <div
-                          className={`grid w-full gap-1 rounded-xl border border-slate-200/80 bg-slate-100/85 p-1 sm:inline-grid sm:w-auto dark:border-white/[0.08] dark:bg-[#141923] classic:border-[#184234]/18 classic:bg-[#EFE7D6] ${
+                          className={`grid w-full gap-1 rounded-xl border border-slate-200/80 bg-slate-100/85 p-1 sm:inline-grid sm:w-auto dark:border-white/[0.08] dark:bg-[#141923] classic:border-[#184234]/18 classic:bg-[#F1EADF] ${
                             tournament.format === 'custom'
                               ? 'grid-cols-3'
                               : 'grid-cols-2'
@@ -2245,15 +2245,19 @@ export default function TournamentView({
                         >
                           <button
                             type="button"
-                            onClick={() => setStatsSubTab('summary')}
+                            onClick={() => setStatsSubTab('stats')}
                             className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-extrabold tracking-tight uppercase transition sm:gap-1.5 sm:px-3.5 sm:text-xs sm:tracking-wider ${
-                              statsSubTab === 'summary'
-                                ? 'bg-white text-slate-900 shadow-xs dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#184234] classic:text-[#FFFDF8]'
-                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white classic:text-[#446055] classic:hover:text-[#132E25]'
+                              statsSubTab === 'stats'
+                                ? 'bg-white text-slate-900 shadow-xs dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#184234] classic:text-white'
+                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white classic:text-[#425E53] classic:hover:text-[#132E25]'
                             }`}
                           >
-                            <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                            <span className="truncate">Resumen</span>
+                            <BarChart3 className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">
+                              {tournament.format === 'custom'
+                                ? 'Generales'
+                                : 'Estadísticas'}
+                            </span>
                           </button>
 
                           {tournament.format === 'custom' && (
@@ -2262,8 +2266,8 @@ export default function TournamentView({
                               onClick={() => setStatsSubTab('individual')}
                               className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-extrabold tracking-tight uppercase transition sm:gap-1.5 sm:px-3.5 sm:text-xs sm:tracking-wider ${
                                 statsSubTab === 'individual'
-                                  ? 'bg-white text-slate-900 shadow-xs dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#184234] classic:text-[#FFFDF8]'
-                                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white classic:text-[#446055] classic:hover:text-[#132E25]'
+                                  ? 'bg-white text-slate-900 shadow-xs dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#184234] classic:text-white'
+                                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white classic:text-[#425E53] classic:hover:text-[#132E25]'
                               }`}
                             >
                               <Award className="h-3.5 w-3.5 shrink-0" />
@@ -2273,19 +2277,15 @@ export default function TournamentView({
 
                           <button
                             type="button"
-                            onClick={() => setStatsSubTab('stats')}
+                            onClick={() => setStatsSubTab('summary')}
                             className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-extrabold tracking-tight uppercase transition sm:gap-1.5 sm:px-3.5 sm:text-xs sm:tracking-wider ${
-                              statsSubTab === 'stats'
-                                ? 'bg-white text-slate-900 shadow-xs dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#184234] classic:text-[#FFFDF8]'
-                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white classic:text-[#446055] classic:hover:text-[#132E25]'
+                              statsSubTab === 'summary'
+                                ? 'bg-white text-slate-900 shadow-xs dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#184234] classic:text-white'
+                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white classic:text-[#425E53] classic:hover:text-[#132E25]'
                             }`}
                           >
-                            <BarChart3 className="h-3.5 w-3.5 shrink-0" />
-                            <span className="truncate">
-                              {tournament.format === 'custom'
-                                ? 'Generales'
-                                : 'Estadísticas'}
-                            </span>
+                            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">Resumen</span>
                           </button>
                         </div>
 

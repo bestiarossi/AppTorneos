@@ -45,22 +45,22 @@
     color-scheme: dark;
   }
 
-  /* MODO CLÁSICO (Editorial Club — Marfil #F6F1E6, Verde Club #184234, Terracota #C85A38 & Latón #C68B2C) */
+  /* MODO CLÁSICO (Editorial Club — Marfil Claro #FAF7F0, Verde Club #184234, Terracota #C85A38 & Latón #C68B2C) */
   .classic {
-    --app-bg: #F6F1E6;
-    --app-surface: #FFFDF8;
-    --app-surface-2: #EDE4D3;
+    --app-bg: #FAF7F0;
+    --app-surface: #FFFFFF;
+    --app-surface-2: #F1EADF;
     --app-text: #132E25;
     --app-muted: #425E53;
-    --app-border: rgba(19, 46, 37, 0.14);
+    --app-border: rgba(19, 46, 37, 0.13);
     --accent-primary: #184234;
-    --accent-primary-text: #FFFDF8;
+    --accent-primary-text: #FFFFFF;
     --accent-secondary: #C85A38;
     --accent-gold: #C68B2C;
-    --glass-bg: #FFFDF8;
-    --glass-border: rgba(19, 46, 37, 0.15);
-    --glass-highlight: rgba(255, 255, 255, 0.9);
-    --glass-shadow: 0 10px 28px -14px rgba(19, 46, 37, 0.18), 0 1px 3px rgba(19, 46, 37, 0.06);
+    --glass-bg: #FFFFFF;
+    --glass-border: rgba(19, 46, 37, 0.14);
+    --glass-highlight: rgba(255, 255, 255, 0.95);
+    --glass-shadow: 0 10px 28px -14px rgba(19, 46, 37, 0.16), 0 1px 3px rgba(19, 46, 37, 0.05);
     color-scheme: light;
   }
 
@@ -184,9 +184,43 @@
 .classic .glass-card {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  background: #FFFDF8;
-  border: 1px solid rgba(19, 46, 37, 0.16);
-  box-shadow: 0 10px 28px -14px rgba(19, 46, 37, 0.18), 0 1px 3px rgba(19, 46, 37, 0.06);
+  background: #FFFFFF;
+  border: 1px solid rgba(19, 46, 37, 0.14);
+  box-shadow: 0 10px 28px -14px rgba(19, 46, 37, 0.16), 0 1px 3px rgba(19, 46, 37, 0.05);
+}
+
+/* Animación circular suave al cambiar de tema (View Transitions API) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  animation: theme-ripple-reveal 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes theme-ripple-reveal {
+  from {
+    clip-path: circle(0px at var(--theme-x, 85%) var(--theme-y, 32px));
+  }
+  to {
+    clip-path: circle(150vmax at var(--theme-x, 85%) var(--theme-y, 32px));
+  }
+}
+
+/* Sheen sutil para tarjetas del Dashboard */
+@keyframes card-sheen {
+  0% {
+    transform: translateX(-120%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-20deg);
+  }
+}
+
+.card-sheen-sweep {
+  animation: card-sheen 1.15s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .tabular-nums {
@@ -432,7 +466,7 @@
 
   /* MODO CLÁSICO (EDITORIAL CLUB — ALTO CONTRASTE) */
   .classic .bg-white {
-    background-color: #FFFDF8;
+    background-color: #FFFFFF;
   }
 
   .classic .bg-white\/95,
@@ -440,7 +474,7 @@
   .classic .bg-white\/85,
   .classic .bg-white\/80,
   .classic .bg-white\/70 {
-    background-color: #FFFDF8;
+    background-color: #FFFFFF;
   }
 
   .classic .bg-slate-50,
@@ -448,17 +482,62 @@
   .classic .bg-slate-50\/80,
   .classic .bg-slate-50\/85,
   .classic .bg-slate-50\/90 {
-    background-color: #EDE4D3;
+    background-color: #F3EDE2;
   }
 
   .classic .bg-slate-100,
+  .classic .bg-slate-100\/80,
   .classic .bg-slate-100\/85 {
-    background-color: #E7DCC7;
+    background-color: #ECE4D5;
   }
 
   .classic .bg-slate-200,
   .classic .bg-slate-200\/80 {
-    background-color: #DDD0B8;
+    background-color: #E2D7C4;
+  }
+
+  /* Adaptación de modales, gradientes y badges en Modo Clásico */
+  .classic .from-emerald-600.to-teal-600,
+  .classic .from-emerald-500.to-teal-600 {
+    background-image: linear-gradient(135deg, #184234, #24634D);
+  }
+
+  .classic .bg-slate-900 {
+    background-color: #184234;
+    color: #FFFFFF;
+  }
+
+  .classic .bg-violet-50,
+  .classic .bg-purple-50 {
+    background-color: rgba(200, 90, 56, 0.1);
+  }
+
+  .classic .border-violet-200,
+  .classic .border-purple-200 {
+    border-color: rgba(200, 90, 56, 0.3);
+  }
+
+  .classic .text-violet-700,
+  .classic .text-violet-800,
+  .classic .text-purple-700 {
+    color: #9C3E22;
+  }
+
+  .classic input,
+  .classic select,
+  .classic textarea {
+    color: #132E25;
+  }
+
+  .classic input::placeholder,
+  .classic textarea::placeholder {
+    color: #6B8278;
+  }
+
+  .dark .from-emerald-600.to-teal-600,
+  .dark .from-emerald-500.to-teal-600 {
+    background-image: linear-gradient(135deg, #CCFF00, #A3E635);
+    color: #0B0E14;
   }
 
   .classic .hover\:bg-slate-50:hover,

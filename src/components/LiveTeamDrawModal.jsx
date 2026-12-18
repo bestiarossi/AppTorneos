@@ -27,13 +27,195 @@ import {
 import Avatar from './Avatar';
 
 const TEAM_ACCENT_COLORS = [
-  'border-emerald-400/70 bg-emerald-500/10 text-emerald-700 dark:border-[#CCFF00]/50 dark:bg-[#CCFF00]/10 dark:text-[#CCFF00] classic:border-[#1E4638] classic:bg-[#1E4638]/10 classic:text-[#1E4638]',
-  'border-sky-400/70 bg-sky-500/10 text-sky-700 dark:border-[#2563EB]/60 dark:bg-[#2563EB]/15 dark:text-blue-300 classic:border-[#D46F4D] classic:bg-[#D46F4D]/15 classic:text-[#A94B2D]',
-  'border-amber-400/70 bg-amber-500/10 text-amber-800 dark:border-amber-400/50 dark:bg-amber-400/12 dark:text-amber-300 classic:border-[#B68322] classic:bg-[#D9A441]/25 classic:text-[#7D5310]',
-  'border-violet-400/70 bg-violet-500/10 text-violet-700 dark:border-violet-400/50 dark:bg-violet-500/15 dark:text-violet-300 classic:border-[#6B4E71] classic:bg-[#6B4E71]/15 classic:text-[#4F3554]',
-  'border-rose-400/70 bg-rose-500/10 text-rose-700 dark:border-rose-400/50 dark:bg-rose-500/15 dark:text-rose-300 classic:border-[#B84A4A] classic:bg-[#B84A4A]/15 classic:text-[#8E3333]',
-  'border-cyan-400/70 bg-cyan-500/10 text-cyan-800 dark:border-cyan-400/50 dark:bg-cyan-500/15 dark:text-cyan-300 classic:border-[#2D6A4F] classic:bg-[#2D6A4F]/15 classic:text-[#1E4638]',
+  'border-emerald-400/70 bg-emerald-500/10 text-emerald-700 dark:border-[#CCFF00]/50 dark:bg-[#CCFF00]/10 dark:text-[#CCFF00] classic:border-[#184234]/30 classic:bg-[#184234]/10 classic:text-[#132E25]',
+  'border-sky-400/70 bg-sky-500/10 text-sky-700 dark:border-[#2563EB]/60 dark:bg-[#2563EB]/15 dark:text-blue-300 classic:border-[#C85A38]/35 classic:bg-[#C85A38]/12 classic:text-[#9C3E22]',
+  'border-amber-400/70 bg-amber-500/10 text-amber-800 dark:border-amber-400/50 dark:bg-amber-400/12 dark:text-amber-300 classic:border-[#C68B2C]/40 classic:bg-[#C68B2C]/18 classic:text-[#7A4F0D]',
+  'border-violet-400/70 bg-violet-500/10 text-violet-700 dark:border-violet-400/50 dark:bg-violet-500/15 dark:text-violet-300 classic:border-[#6B4E71]/35 classic:bg-[#6B4E71]/12 classic:text-[#4F3554]',
+  'border-rose-400/70 bg-rose-500/10 text-rose-700 dark:border-rose-400/50 dark:bg-rose-500/15 dark:text-rose-300 classic:border-[#B84A4A]/35 classic:bg-[#B84A4A]/12 classic:text-[#8E3333]',
+  'border-cyan-400/70 bg-cyan-500/10 text-cyan-800 dark:border-cyan-400/50 dark:bg-cyan-500/15 dark:text-cyan-300 classic:border-[#24634D]/35 classic:bg-[#24634D]/12 classic:text-[#184234]',
 ];
+
+function getBallShortLabel(name = '') {
+  const clean = String(name || '').trim();
+  if (!clean) return '?';
+  const parts = clean.split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 3).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
+/**
+ * Bolillero de vidrio estilo sorteo oficial FIFA con bolillas 3D y apertura de papelito
+ */
+function FifaDrawBowl({
+  remainingItems = [],
+  isSpinning = false,
+  rouletteLocked = false,
+  rouletteName = '',
+  potLabel = null,
+}) {
+  const visibleBalls = remainingItems.slice(0, 10);
+
+  return (
+    <div className="relative mx-auto flex flex-col items-center justify-center py-2">
+      {/* Reflectores de escenario FIFA */}
+      <div className="pointer-events-none absolute -top-10 left-1/2 h-36 w-64 -translate-x-1/2 rounded-full bg-gradient-to-b from-amber-300/20 via-emerald-400/10 to-transparent blur-2xl dark:from-[#CCFF00]/20 classic:from-[#D9A441]/30" />
+
+      {/* Apertura de Bolilla + Papelito FIFA cuando queda trabada */}
+      <AnimatePresence mode="wait">
+        {isSpinning && rouletteLocked ? (
+          <motion.div
+            key="fifa-ball-crack"
+            initial={{ opacity: 0, scale: 0.6 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.9 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 22 }}
+            className="relative flex h-36 w-full max-w-xs flex-col items-center justify-center sm:h-40"
+          >
+            {/* Destello radial dorado */}
+            <motion.div
+              initial={{ scale: 0.4, opacity: 0.9 }}
+              animate={{ scale: 1.9, opacity: 0 }}
+              transition={{ duration: 0.65, ease: 'easeOut' }}
+              className="pointer-events-none absolute h-24 w-24 rounded-full bg-amber-300/50 blur-xl dark:bg-[#CCFF00]/50"
+            />
+
+            {/* Casquete superior de la bolilla abriéndose */}
+            <motion.div
+              initial={{ y: 12, rotate: 0 }}
+              animate={{ y: -26, rotate: -14 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 20 }}
+              className="h-7 w-16 rounded-t-full border border-amber-200/70 bg-gradient-to-b from-amber-200 via-amber-400 to-amber-600 shadow-lg dark:border-[#CCFF00]/70 dark:from-[#E6FF80] dark:via-[#CCFF00] dark:to-emerald-600"
+            />
+
+            {/* Papelito oficial FIFA desplegándose */}
+            <motion.div
+              initial={{ scaleX: 0.1, opacity: 0 }}
+              animate={{ scaleX: 1, opacity: 1 }}
+              transition={{ delay: 0.08, type: 'spring', stiffness: 380, damping: 24 }}
+              className="relative z-10 my-1 flex min-w-[210px] items-center justify-center rounded-lg border-2 border-amber-300 bg-white px-5 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
+            >
+              <span className="absolute inset-y-0 left-0 w-2 rounded-l-md bg-gradient-to-b from-amber-400 to-amber-600 dark:from-[#CCFF00] dark:to-emerald-500 classic:from-[#C85A38] classic:to-[#C68B2C]" />
+              <span className="truncate pl-2 text-lg font-black tracking-wider text-slate-950 uppercase sm:text-2xl">
+                {rouletteName || '...'}
+              </span>
+            </motion.div>
+
+            {/* Casquete inferior de la bolilla abriéndose */}
+            <motion.div
+              initial={{ y: -12, rotate: 0 }}
+              animate={{ y: 24, rotate: 12 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 20 }}
+              className="h-7 w-16 rounded-b-full border border-amber-300/60 bg-gradient-to-t from-amber-700 via-amber-500 to-amber-300 shadow-lg dark:border-[#CCFF00]/60 dark:from-emerald-800 dark:via-emerald-500 dark:to-[#CCFF00]"
+            />
+          </motion.div>
+        ) : (
+          <motion.div
+            key="fifa-glass-bowl"
+            initial={{ opacity: 0, scale: 0.94 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.9 }}
+            className="relative flex flex-col items-center"
+          >
+            {/* Boca superior del bolillero de cristal */}
+            <div className="h-2.5 w-24 rounded-full border border-white/35 bg-white/15 shadow-inner backdrop-blur-sm sm:w-28" />
+
+            {/* Esfera de cristal del bolillero */}
+            <motion.div
+              animate={
+                isSpinning
+                  ? {
+                      rotate: [0, -3, 3, -2, 2, 0],
+                      scale: [1, 1.025, 0.99, 1.02, 1],
+                    }
+                  : { rotate: 0, scale: 1 }
+              }
+              transition={
+                isSpinning
+                  ? { duration: 0.45, repeat: Infinity, ease: 'easeInOut' }
+                  : { duration: 0.3 }
+              }
+              className="relative -mt-1 flex h-32 w-36 items-center justify-center overflow-hidden rounded-[46%] border-2 border-white/25 bg-gradient-to-br from-white/18 via-white/5 to-slate-950/60 shadow-[inset_0_8px_24px_rgba(255,255,255,0.22),0_18px_40px_rgba(0,0,0,0.45)] backdrop-blur-xs sm:h-36 sm:w-44"
+            >
+              {/* Reflejo curvo del cristal */}
+              <div className="pointer-events-none absolute top-2 left-4 h-12 w-6 rotate-[22deg] rounded-full bg-white/25 blur-[2px]" />
+
+              {/* Bolillas 3D girando adentro */}
+              <div className="relative h-full w-full">
+                {visibleBalls.map((item, idx) => {
+                  const angle = (idx / Math.max(1, visibleBalls.length)) * Math.PI * 2;
+                  const radiusX = 28 + (idx % 3) * 14;
+                  const radiusY = 18 + (idx % 2) * 14;
+                  const baseX = Math.cos(angle) * radiusX;
+                  const baseY = 12 + Math.sin(angle) * radiusY;
+
+                  return (
+                    <motion.div
+                      key={item.participantId}
+                      animate={
+                        isSpinning
+                          ? {
+                              x: [
+                                baseX,
+                                -baseX * 0.9,
+                                Math.sin(angle + 1.4) * 42,
+                                baseX * 0.7,
+                                baseX,
+                              ],
+                              y: [
+                                baseY,
+                                -22 + (idx % 3) * 10,
+                                20 - (idx % 2) * 14,
+                                -14,
+                                baseY,
+                              ],
+                              rotate: [0, 180, 360],
+                            }
+                          : {
+                              x: baseX,
+                              y: baseY,
+                              rotate: 0,
+                            }
+                      }
+                      transition={
+                        isSpinning
+                          ? {
+                              duration: 0.7 + (idx % 4) * 0.14,
+                              repeat: Infinity,
+                              ease: 'easeInOut',
+                            }
+                          : { type: 'spring', stiffness: 180, damping: 18 }
+                      }
+                      style={{
+                        left: '50%',
+                        top: '50%',
+                        marginLeft: -15,
+                        marginTop: -15,
+                      }}
+                      className="absolute flex h-[30px] w-[30px] items-center justify-center rounded-full border border-white/60 bg-[radial-gradient(circle_at_30%_28%,#fff7d6_0%,#f5b83d_48%,#a16207_100%)] text-[9px] font-black text-slate-950 shadow-[0_4px_10px_rgba(0,0,0,0.45)] dark:bg-[radial-gradient(circle_at_30%_28%,#f4ffcc_0%,#CCFF00_50%,#3f6212_100%)] classic:bg-[radial-gradient(circle_at_30%_28%,#fff6e6_0%,#D9A441_52%,#9C3E22_100%)]"
+                      title={item.name}
+                    >
+                      {getBallShortLabel(item.name)}
+                    </motion.div>
+                  );
+                })}
+              </div>
+
+              {/* Etiqueta del Bombo grabada en el vidrio */}
+              {potLabel && (
+                <span className="pointer-events-none absolute bottom-1.5 rounded-full bg-slate-950/65 px-2.5 py-0.5 text-[9px] font-black tracking-widest text-amber-300 uppercase backdrop-blur-xs dark:text-[#CCFF00]">
+                  {potLabel}
+                </span>
+              )}
+            </motion.div>
+
+            {/* Base metálica del bolillero */}
+            <div className="-mt-1.5 h-3 w-20 rounded-b-xl border border-white/20 bg-gradient-to-r from-slate-700 via-slate-400 to-slate-700 shadow-md" />
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
 
 const SPEED_OPTIONS = [
   {
@@ -42,7 +224,7 @@ const SPEED_OPTIONS = [
     steps: 18,
     baseDelay: 75,
     maxDelay: 320,
-    lockBeat: 360,
+    lockBeat: 760,
     autoPause: 1800,
   },
   {
@@ -51,7 +233,7 @@ const SPEED_OPTIONS = [
     steps: 14,
     baseDelay: 58,
     maxDelay: 230,
-    lockBeat: 260,
+    lockBeat: 580,
     autoPause: 1150,
   },
   {
@@ -60,7 +242,7 @@ const SPEED_OPTIONS = [
     steps: 9,
     baseDelay: 45,
     maxDelay: 140,
-    lockBeat: 180,
+    lockBeat: 360,
     autoPause: 550,
   },
 ];
@@ -546,6 +728,16 @@ export default function LiveTeamDrawModal({
   }, [effectiveTeams, drawQueue, effectiveRevealedCount]);
 
   const currentNextItem = drawQueue[effectiveRevealedCount] || null;
+  const remainingQueueItems = useMemo(() => {
+    const rest = drawQueue.slice(effectiveRevealedCount);
+    if (currentNextItem && currentNextItem.potNumber < 999) {
+      const samePot = rest.filter(
+        (item) => item.potNumber === currentNextItem.potNumber
+      );
+      if (samePot.length > 0) return samePot;
+    }
+    return rest;
+  }, [drawQueue, effectiveRevealedCount, currentNextItem]);
   const upcomingTeamName = currentNextItem
     ? getTeamStageLabel(currentNextItem.teamId, effectiveRevealedCount)
     : '';
@@ -668,7 +860,18 @@ export default function LiveTeamDrawModal({
                     </div>
                   )}
 
-                  <div className="flex min-h-[100px] w-full max-w-md flex-col items-center justify-center sm:min-h-[120px] max-lg:landscape:min-h-[76px]">
+                  {/* Bolillero de cristal 3D estilo FIFA */}
+                  {!isFinished && (
+                    <FifaDrawBowl
+                      remainingItems={remainingQueueItems}
+                      isSpinning={isSpinning}
+                      rouletteLocked={rouletteLocked}
+                      rouletteName={rouletteName}
+                      potLabel={activePotLabel}
+                    />
+                  )}
+
+                  <div className="flex min-h-[76px] w-full max-w-md flex-col items-center justify-center sm:min-h-[88px] max-lg:landscape:min-h-[60px]">
                     <AnimatePresence mode="wait">
                       {isSpinning ? (
                         <motion.div
@@ -680,28 +883,20 @@ export default function LiveTeamDrawModal({
                         >
                           <span className="text-[10px] font-bold tracking-widest text-slate-400 uppercase">
                             {rouletteLocked
-                              ? '¡Bolilla elegida!'
-                              : 'Girando bolillero...'}
+                              ? '¡Bolilla abierta!'
+                              : 'Mezclando bolillas en vivo...'}
                           </span>
-                          <motion.p
-                            animate={
-                              rouletteLocked
-                                ? { scale: [1, 1.12, 1.04] }
-                                : { y: [0, -2, 0] }
-                            }
-                            transition={
-                              rouletteLocked
-                                ? { duration: 0.25 }
-                                : { repeat: Infinity, duration: 0.16 }
-                            }
-                            className={`mt-1.5 text-2xl font-black tracking-tight uppercase sm:text-4xl max-lg:landscape:text-xl ${
-                              rouletteLocked
-                                ? 'text-[#CCFF00] classic:text-[#D9A441]'
-                                : 'text-white'
-                            }`}
-                          >
-                            {rouletteName || '...'}
-                          </motion.p>
+                          {!rouletteLocked && (
+                            <motion.p
+                              key={rouletteName}
+                              initial={{ opacity: 0, y: 6 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ duration: 0.08 }}
+                              className="mt-1 text-xl font-black tracking-tight text-white uppercase sm:text-3xl max-lg:landscape:text-lg"
+                            >
+                              {rouletteName || '...'}
+                            </motion.p>
+                          )}
                         </motion.div>
                       ) : isFinished ? (
                         <motion.div
@@ -709,25 +904,25 @@ export default function LiveTeamDrawModal({
                           initial={{ opacity: 0, scale: 0.85 }}
                           animate={{ opacity: 1, scale: 1 }}
                           transition={{ type: 'spring', stiffness: 360, damping: 22 }}
-                          className="flex flex-col items-center"
+                          className="flex flex-col items-center py-4"
                         >
-                          <span className="rounded-full bg-[#CCFF00] px-3 py-1 text-[11px] font-black tracking-wider text-[#0B0E14] uppercase classic:bg-[#D9A441] classic:text-[#1E4638]">
+                          <span className="rounded-full bg-[#CCFF00] px-3.5 py-1 text-[11px] font-black tracking-wider text-[#0B0E14] uppercase classic:bg-[#C68B2C] classic:text-white">
                             ¡Sorteo Completado!
                           </span>
-                          <p className="mt-2 text-xl font-black tracking-tight text-white uppercase sm:text-2xl max-lg:landscape:text-base">
+                          <p className="mt-2.5 text-xl font-black tracking-tight text-white uppercase sm:text-2xl max-lg:landscape:text-base">
                             Todos los equipos están listos
                           </p>
                         </motion.div>
                       ) : lastRevealed ? (
                         <motion.div
                           key={`revealed-${lastRevealed.participantId}`}
-                          initial={{ opacity: 0, scale: 0.82, y: 10 }}
+                          initial={{ opacity: 0, scale: 0.84, y: 12 }}
                           animate={{ opacity: 1, scale: 1, y: 0 }}
                           exit={{ opacity: 0, scale: 0.92 }}
                           transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                          className="flex flex-col items-center"
+                          className="flex w-full items-center justify-center"
                         >
-                          <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-3 rounded-2xl border border-white/15 bg-white/10 px-4 py-2.5 backdrop-blur-md">
                             <Avatar
                               name={lastRevealed.name || ''}
                               url={
@@ -736,14 +931,14 @@ export default function LiveTeamDrawModal({
                                   participantMap.get(lastRevealed.participantId)
                                 )
                               }
-                              size="lg"
+                              size="md"
                               highlight
                             />
                             <div className="text-left">
-                              <p className="text-xl font-black tracking-tight text-white uppercase sm:text-3xl max-lg:landscape:text-lg">
+                              <p className="text-lg font-black tracking-tight text-white uppercase sm:text-2xl max-lg:landscape:text-base">
                                 {lastRevealed.name}
                               </p>
-                              <p className="mt-0.5 text-xs font-extrabold tracking-wider text-[#CCFF00] uppercase classic:text-[#D9A441]">
+                              <p className="mt-0.5 text-[11px] font-extrabold tracking-wider text-[#CCFF00] uppercase classic:text-[#F3DFA8]">
                                 ✓ Asignado a {lastRevealedTeamLabel}
                               </p>
                             </div>
@@ -756,20 +951,52 @@ export default function LiveTeamDrawModal({
                           animate={{ opacity: 1 }}
                           className="flex flex-col items-center"
                         >
-                          <p className="text-lg font-extrabold tracking-tight text-white uppercase sm:text-2xl max-lg:landscape:text-base">
+                          <p className="text-base font-extrabold tracking-tight text-white uppercase sm:text-xl max-lg:landscape:text-sm">
                             {isSpectator
                               ? 'Esperando al administrador...'
-                              : '¿Listos para el sorteo?'}
+                              : '¿Listos para el sorteo oficial?'}
                           </p>
-                          <p className="mt-1 text-xs text-slate-300">
+                          <p className="mt-0.5 text-xs text-slate-300">
                             {isSpectator
-                              ? 'Vas a ver cada bolilla en tiempo real.'
+                              ? 'Vas a ver cada bolilla abrirse en tiempo real.'
                               : 'Tocá Sacar bolilla o activá Automático.'}
                           </p>
                         </motion.div>
                       )}
                     </AnimatePresence>
                   </div>
+
+                  {/* Nombres actualmente dentro del bolillero */}
+                  {!isFinished && remainingQueueItems.length > 0 && (
+                    <div className="mt-2.5 w-full max-w-md border-t border-white/10 pt-2.5">
+                      <p className="mb-1.5 text-[9px] font-extrabold tracking-widest text-slate-400 uppercase">
+                        En el bolillero ({remainingQueueItems.length})
+                      </p>
+                      <div className="flex flex-wrap items-center justify-center gap-1">
+                        {remainingQueueItems.slice(0, 12).map((item) => {
+                          const isHighlighted =
+                            isSpinning && rouletteName === item.name;
+                          return (
+                            <span
+                              key={item.participantId}
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold transition-all ${
+                                isHighlighted
+                                  ? 'scale-105 bg-[#CCFF00] text-[#0B0E14] shadow-sm classic:bg-[#D9A441] classic:text-[#132E25]'
+                                  : 'bg-white/10 text-slate-200'
+                              }`}
+                            >
+                              {item.name}
+                            </span>
+                          );
+                        })}
+                        {remainingQueueItems.length > 12 && (
+                          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-400">
+                            +{remainingQueueItems.length - 12}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {!isSpectator && !isFinished && (
                     <div className="mt-4 flex flex-col items-center gap-2.5">
