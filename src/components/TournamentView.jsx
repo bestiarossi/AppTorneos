@@ -1787,7 +1787,7 @@ export default function TournamentView({
             type="button"
             whileTap={{ scale: 0.96 }}
             onClick={() => setShareModalOpen(true)}
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/85 px-2.5 py-1 text-[11px] font-extrabold tracking-wider text-slate-700 uppercase transition hover:border-emerald-400 hover:text-emerald-700 dark:border-white/[0.1] dark:bg-[#141923] dark:text-slate-200 dark:hover:border-[#CCFF00]/50 dark:hover:text-[#CCFF00] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8] classic:text-[#1E4638]"
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/85 px-2.5 py-1 text-[11px] font-extrabold tracking-wider text-slate-700 uppercase transition hover:border-emerald-400 hover:text-emerald-700 dark:border-white/[0.1] dark:bg-[#141923] dark:text-slate-200 dark:hover:border-[#CCFF00]/50 dark:hover:text-[#CCFF00] classic:border-[#184234]/20 classic:bg-[#FFFDF8] classic:text-[#132E25] classic:hover:border-[#C85A38]"
             title="Compartir e invitar al torneo"
           >
             <Share2 className="h-3.5 w-3.5" />
@@ -2235,47 +2235,53 @@ export default function TournamentView({
 
                     {activeTab === 'stats' && (
                       <div className="space-y-4">
-                        {/* Sub-tabs de Estadísticas */}
-                        <div className="inline-flex flex-wrap rounded-xl border border-slate-200/80 bg-slate-100/85 p-1 dark:border-white/[0.08] dark:bg-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]">
+                        {/* Sub-tabs de Estadísticas (siempre en una sola línea) */}
+                        <div
+                          className={`grid w-full gap-1 rounded-xl border border-slate-200/80 bg-slate-100/85 p-1 sm:inline-grid sm:w-auto dark:border-white/[0.08] dark:bg-[#141923] classic:border-[#184234]/18 classic:bg-[#EFE7D6] ${
+                            tournament.format === 'custom'
+                              ? 'grid-cols-3'
+                              : 'grid-cols-2'
+                          }`}
+                        >
                           <button
                             type="button"
                             onClick={() => setStatsSubTab('summary')}
-                            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-extrabold tracking-wider uppercase transition ${
+                            className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-extrabold tracking-tight uppercase transition sm:gap-1.5 sm:px-3.5 sm:text-xs sm:tracking-wider ${
                               statsSubTab === 'summary'
-                                ? 'bg-white text-slate-900 shadow-xs dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#1E4638] classic:text-[#FBF5E8]'
-                                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'
+                                ? 'bg-white text-slate-900 shadow-xs dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#184234] classic:text-[#FFFDF8]'
+                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white classic:text-[#446055] classic:hover:text-[#132E25]'
                             }`}
                           >
-                            <Sparkles className="h-3.5 w-3.5" />
-                            <span>Resumen</span>
+                            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">Resumen</span>
                           </button>
 
                           {tournament.format === 'custom' && (
                             <button
                               type="button"
                               onClick={() => setStatsSubTab('individual')}
-                              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-extrabold tracking-wider uppercase transition ${
+                              className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-extrabold tracking-tight uppercase transition sm:gap-1.5 sm:px-3.5 sm:text-xs sm:tracking-wider ${
                                 statsSubTab === 'individual'
-                                  ? 'bg-white text-slate-900 shadow-xs dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#1E4638] classic:text-[#FBF5E8]'
-                                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'
+                                  ? 'bg-white text-slate-900 shadow-xs dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#184234] classic:text-[#FFFDF8]'
+                                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white classic:text-[#446055] classic:hover:text-[#132E25]'
                               }`}
                             >
-                              <Award className="h-3.5 w-3.5" />
-                              <span>Individuales</span>
+                              <Award className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">Individuales</span>
                             </button>
                           )}
 
                           <button
                             type="button"
                             onClick={() => setStatsSubTab('stats')}
-                            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-extrabold tracking-wider uppercase transition ${
+                            className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-extrabold tracking-tight uppercase transition sm:gap-1.5 sm:px-3.5 sm:text-xs sm:tracking-wider ${
                               statsSubTab === 'stats'
-                                ? 'bg-white text-slate-900 shadow-xs dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#1E4638] classic:text-[#FBF5E8]'
-                                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'
+                                ? 'bg-white text-slate-900 shadow-xs dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#184234] classic:text-[#FFFDF8]'
+                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white classic:text-[#446055] classic:hover:text-[#132E25]'
                             }`}
                           >
-                            <BarChart3 className="h-3.5 w-3.5" />
-                            <span>
+                            <BarChart3 className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">
                               {tournament.format === 'custom'
                                 ? 'Generales'
                                 : 'Estadísticas'}
@@ -2359,7 +2365,7 @@ export default function TournamentView({
                       whileTap={{ scale: 0.95 }}
                       type="button"
                       onClick={() => setIsPotModalOpen(true)}
-                      className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-extrabold tracking-wider text-amber-800 uppercase transition hover:bg-amber-100 dark:border-amber-400/30 dark:bg-amber-400/12 dark:text-amber-300 classic:border-2 classic:border-[#1E4638] classic:bg-[#D9A441]/35 classic:text-[#1E4638]"
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-extrabold tracking-wider text-amber-800 uppercase transition hover:bg-amber-100 dark:border-amber-400/30 dark:bg-amber-400/12 dark:text-amber-300 classic:border-[#C68B2C]/35 classic:bg-[#C68B2C]/15 classic:text-[#7A4F0D]"
                     >
                       <Layers className="h-3.5 w-3.5" />
                       <span className="font-mono tabular-nums">
@@ -2374,7 +2380,7 @@ export default function TournamentView({
                       setMobileParticipantsExpanded((prev) => !prev)
                     }
                     aria-expanded={mobileParticipantsExpanded}
-                    className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-200/90 bg-slate-50 px-2.5 py-1.5 text-[11px] font-extrabold tracking-wider text-slate-700 uppercase lg:hidden dark:border-white/10 dark:bg-white/5 dark:text-slate-200 classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC] classic:text-[#1E4638]"
+                    className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-200/90 bg-slate-50 px-2.5 py-1.5 text-[11px] font-extrabold tracking-wider text-slate-700 uppercase lg:hidden dark:border-white/10 dark:bg-white/5 dark:text-slate-200 classic:border-[#184234]/20 classic:bg-[#FFFDF8] classic:text-[#132E25]"
                   >
                     <span>{mobileParticipantsExpanded ? 'Ocultar' : 'Ver'}</span>
                     <ChevronDown
@@ -2853,7 +2859,7 @@ export default function TournamentView({
                         )}
                       </div>
 
-                      <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/90 px-3.5 py-2.5 dark:border-white/[0.08] dark:bg-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]">
+                      <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/90 px-3.5 py-2.5 dark:border-white/[0.08] dark:bg-[#0B0E14] classic:border-[#184234]/20 classic:bg-[#EDE4D3]">
                         <span className="font-mono text-lg font-extrabold tracking-widest text-slate-900 tabular-nums dark:text-[#CCFF00] classic:text-[#1E4638]">
                           {tournament.invite_code}
                         </span>
@@ -2864,7 +2870,7 @@ export default function TournamentView({
                           className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                             copiedCode
                               ? 'bg-emerald-600 text-white dark:bg-[#CCFF00] dark:text-[#0B0E14]'
-                              : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/[0.1] dark:bg-white/5 dark:text-slate-200 classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8] classic:text-[#1E4638]'
+                              : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/[0.1] dark:bg-white/5 dark:text-slate-200 classic:border-[#184234]/20 classic:bg-[#FFFDF8] classic:text-[#132E25]'
                           }`}
                         >
                           {copiedCode ? (
@@ -2888,7 +2894,7 @@ export default function TournamentView({
                         className={`inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold tracking-wider uppercase transition ${
                           copiedInviteLink
                             ? 'bg-emerald-600 text-white shadow-sm dark:bg-[#CCFF00] dark:text-[#0B0E14]'
-                            : 'bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#D46F4D] classic:text-[#FBF5E8] classic:shadow-[2px_2px_0_#1E4638]'
+                            : 'bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#C85A38] classic:text-[#FFFDF8]'
                         }`}
                       >
                         {copiedInviteLink ? (

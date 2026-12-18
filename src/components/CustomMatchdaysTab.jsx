@@ -251,25 +251,40 @@ export default function CustomMatchdaysTab({
     isAdmin && Boolean(activeMatchday) && allMdSubs.length === 0;
 
   return (
-    <div className="space-y-5">
-      {/* Cabecera superior */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-extrabold text-slate-900 dark:text-white classic:text-[#1E4638]">
-            Jornadas y Subtorneos
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Seleccioná una jornada para ver y gestionar sus subtorneos.
-          </p>
+    <div className="space-y-4">
+      {/* Barra superior compacta: filtro de categoría (si hay) + acciones rápidas */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          {distinctCategories.length > 0 && (
+            <div className="relative inline-flex items-center">
+              <Tag className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400 dark:text-slate-500 classic:text-[#446055]" />
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                aria-label="Filtrar por categoría"
+                className="min-h-[34px] appearance-none rounded-xl border border-slate-200/90 bg-white/80 py-1 pr-7 pl-8 text-xs font-bold text-slate-700 transition focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-[#141923] dark:text-slate-200 dark:focus:border-[#CCFF00] classic:border-[#184234]/20 classic:bg-[#FFFDF8] classic:text-[#132E25]"
+              >
+                <option value="all">Todas las categorías</option>
+                {distinctCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+              <span className="pointer-events-none absolute right-2.5 text-[10px] text-slate-400">
+                ▾
+              </span>
+            </div>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={onOpenPotManager}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-400/30 dark:bg-amber-400/12 dark:text-amber-300 classic:border-2 classic:border-[#1E4638] classic:bg-[#D9A441]/35 classic:text-[#1E4638]"
+            className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-400/30 dark:bg-amber-400/12 dark:text-amber-300 classic:border-[#C68B2C]/35 classic:bg-[#C68B2C]/15 classic:text-[#7A5212]"
           >
-            <Layers className="h-4 w-4" />
+            <Layers className="h-3.5 w-3.5" />
             <span>Bombos ({potSets.length})</span>
           </button>
 
@@ -278,12 +293,12 @@ export default function CustomMatchdaysTab({
               type="button"
               disabled={addingMatchday}
               onClick={handleAddMatchday}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-60 dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#D46F4D] classic:text-[#FBF5E8]"
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-60 dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#184234] classic:text-[#FFFDF8]"
             >
               {addingMatchday ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <Plus className="h-4 w-4" />
+                <Plus className="h-3.5 w-3.5" />
               )}
               <span>Nueva Jornada</span>
             </button>
@@ -298,7 +313,7 @@ export default function CustomMatchdaysTab({
       )}
 
       {matchdays.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-6 py-14 text-center dark:border-white/10 dark:bg-white/[0.02]">
+        <div className="border-y border-dashed border-slate-200 px-6 py-12 text-center dark:border-white/10">
           <Calendar className="mx-auto mb-3 h-8 w-8 text-slate-400" />
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">
             Todavía no hay jornadas creadas
@@ -313,7 +328,7 @@ export default function CustomMatchdaysTab({
               type="button"
               disabled={addingMatchday}
               onClick={handleAddMatchday}
-              className="mt-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60 dark:bg-[#CCFF00] dark:text-[#0B0E14]"
+              className="mt-4 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60 dark:bg-[#CCFF00] dark:text-[#0B0E14]"
             >
               <Plus className="h-4 w-4" />
               <span>Crear Jornada 1</span>
@@ -322,114 +337,27 @@ export default function CustomMatchdaysTab({
         </div>
       ) : (
         <div className="space-y-4">
-          {/* Selector de Jornadas (tabs horizontales + flechas) */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={activeIdx <= 0}
-              onClick={() =>
-                activeIdx > 0 && setActiveMatchdayId(matchdays[activeIdx - 1].id)
-              }
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-35 dark:border-white/10 dark:bg-[#141923] dark:text-slate-300 classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8] classic:text-[#1E4638]"
-              aria-label="Jornada anterior"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-
-            <div className="flex flex-1 gap-1.5 overflow-x-auto pb-1">
-              {matchdays.map((md) => {
-                const isSelected = activeMatchday?.id === md.id;
-                const count = subtournaments.filter(
-                  (s) => s.matchday_id === md.id
-                ).length;
-
-                return (
-                  <button
-                    key={md.id}
-                    type="button"
-                    onClick={() => setActiveMatchdayId(md.id)}
-                    className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-extrabold transition ${
-                      isSelected
-                        ? 'border-emerald-500 bg-emerald-600 text-white shadow-sm dark:border-[#CCFF00] dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#1E4638] classic:text-[#FBF5E8]'
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:bg-[#141923] dark:text-slate-300 classic:border-2 classic:border-[#1E4638]/40 classic:bg-[#FBF5E8] classic:text-[#1E4638]'
-                    }`}
-                  >
-                    <span className="max-w-[140px] truncate">{md.name}</span>
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-black tabular-nums ${
-                        isSelected
-                          ? 'bg-white/20 text-white dark:bg-[#0B0E14]/20 dark:text-[#0B0E14] classic:bg-[#D9A441] classic:text-[#1E4638]'
-                          : 'bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-slate-400'
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <button
-              type="button"
-              disabled={activeIdx < 0 || activeIdx >= matchdays.length - 1}
-              onClick={() =>
-                activeIdx >= 0 &&
-                activeIdx < matchdays.length - 1 &&
-                setActiveMatchdayId(matchdays[activeIdx + 1].id)
-              }
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-35 dark:border-white/10 dark:bg-[#141923] dark:text-slate-300 classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8] classic:text-[#1E4638]"
-              aria-label="Jornada siguiente"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-
-          {/* Filtro por categoría */}
-          {distinctCategories.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setCategoryFilter('all')}
-                className={`min-h-[34px] rounded-xl border px-3 py-1 text-xs font-bold transition ${
-                  categoryFilter === 'all'
-                    ? 'border-indigo-500 bg-indigo-600 text-white dark:border-[#CCFF00] dark:bg-[#CCFF00]/15 dark:text-[#CCFF00]'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
-                }`}
-              >
-                Todas las categorías
-              </button>
-              {distinctCategories.map((cat) => {
-                const active =
-                  categoryFilter.toLowerCase() === cat.toLowerCase();
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCategoryFilter(cat)}
-                    className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-3 py-1 text-xs font-bold transition ${
-                      active
-                        ? 'border-indigo-500 bg-indigo-600 text-white dark:border-[#CCFF00] dark:bg-[#CCFF00]/15 dark:text-[#CCFF00]'
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
-                    }`}
-                  >
-                    <Tag className="h-3 w-3" />
-                    <span>{cat}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Jornada Seleccionada (sin tarjeta envolvente; las tarjetas son solo los subtorneos) */}
+          {/* Navegador grande 1 a 1 de la Jornada Seleccionada */}
           {activeMatchday && (
-            <div className="space-y-3 pt-1">
-              {/* Header de la jornada activa + Renombrar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5 dark:border-white/[0.08] classic:border-[#1E4638]/20">
-                <div className="min-w-0 flex-1">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2 border-y border-slate-200/80 py-3 dark:border-white/[0.08] classic:border-[#184234]/15">
+                <button
+                  type="button"
+                  disabled={activeIdx <= 0}
+                  onClick={() =>
+                    activeIdx > 0 && setActiveMatchdayId(matchdays[activeIdx - 1].id)
+                  }
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200/90 bg-white/80 text-slate-700 transition hover:bg-slate-50 disabled:opacity-30 dark:border-white/10 dark:bg-[#141923] dark:text-slate-200 classic:border-[#184234]/20 classic:bg-[#FFFDF8] classic:text-[#132E25]"
+                  aria-label="Jornada anterior"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+
+                <div className="min-w-0 flex-1 text-center">
                   {isAdmin && editingName ? (
                     <form
                       onSubmit={handleSaveMatchdayName}
-                      className="flex items-center gap-2"
+                      className="flex items-center justify-center gap-1.5"
                     >
                       <input
                         type="text"
@@ -438,12 +366,12 @@ export default function CustomMatchdaysTab({
                         value={nameDraft}
                         onChange={(e) => setNameDraft(e.target.value)}
                         placeholder="Nombre de la jornada..."
-                        className="min-h-[40px] w-full max-w-xs rounded-xl border border-emerald-400 bg-white px-3 py-1.5 text-sm font-extrabold text-slate-900 focus:outline-none dark:bg-[#141923] dark:text-white"
+                        className="min-h-[38px] w-full max-w-[220px] rounded-xl border border-emerald-400 bg-white px-3 py-1 text-center text-sm font-extrabold text-slate-900 focus:outline-none dark:bg-[#141923] dark:text-white"
                       />
                       <button
                         type="submit"
                         disabled={savingName}
-                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 dark:bg-[#CCFF00] dark:text-[#0B0E14]"
+                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 dark:bg-[#CCFF00] dark:text-[#0B0E14]"
                         aria-label="Guardar nombre de jornada"
                       >
                         {savingName ? (
@@ -456,79 +384,95 @@ export default function CustomMatchdaysTab({
                         type="button"
                         disabled={savingName}
                         onClick={() => setEditingName(false)}
-                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
                         aria-label="Cancelar"
                       >
                         <X className="h-4 w-4" />
                       </button>
                     </form>
                   ) : (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-base font-black tracking-tight text-slate-900 uppercase sm:text-lg dark:text-white classic:text-[#1E4638]">
-                        {activeMatchday.name}
-                      </h3>
+                    <div className="flex flex-col items-center">
+                      <div className="flex max-w-full items-center justify-center gap-1.5">
+                        <h3 className="truncate text-xl font-black tracking-tight text-slate-900 uppercase sm:text-2xl dark:text-white classic:text-[#132E25]">
+                          {activeMatchday.name}
+                        </h3>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNameDraft(activeMatchday.name);
+                              setEditingName(true);
+                            }}
+                            title="Cambiar nombre de la jornada"
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white classic:text-[#446055]"
+                            aria-label={`Renombrar ${activeMatchday.name}`}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
 
-                      {isAdmin && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setNameDraft(activeMatchday.name);
-                            setEditingName(true);
-                          }}
-                          title="Cambiar nombre de la jornada"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
-                          aria-label={`Renombrar ${activeMatchday.name}`}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-
-                      <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-bold text-slate-700 dark:bg-white/10 dark:text-slate-300">
-                        {mdSubs.length}{' '}
-                        {mdSubs.length === 1 ? 'subtorneo' : 'subtorneos'}
-                      </span>
-
-                      {mdSubs.length > 0 && (
-                        <span className="text-[11px] font-bold text-emerald-700 dark:text-[#CCFF00] classic:text-[#315E4E]">
-                          · {completedSubsCount} finalizados
+                      <div className="mt-0.5 flex items-center justify-center gap-2 text-[11px] font-bold text-slate-500 tabular-nums dark:text-slate-400 classic:text-[#446055]">
+                        <span className="rounded-full bg-slate-200/80 px-2 py-0.5 font-mono text-[10px] font-black text-slate-700 dark:bg-white/10 dark:text-slate-200 classic:bg-[#184234]/12 classic:text-[#132E25]">
+                          {(activeIdx >= 0 ? activeIdx : 0) + 1} / {matchdays.length}
                         </span>
-                      )}
+                        <span>
+                          {mdSubs.length}{' '}
+                          {mdSubs.length === 1 ? 'subtorneo' : 'subtorneos'}
+                          {mdSubs.length > 0 ? ` · ${completedSubsCount} fin.` : ''}
+                        </span>
+                      </div>
                     </div>
                   )}
                 </div>
 
-                {isAdmin && (
-                  <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={activeIdx < 0 || activeIdx >= matchdays.length - 1}
+                  onClick={() =>
+                    activeIdx >= 0 &&
+                    activeIdx < matchdays.length - 1 &&
+                    setActiveMatchdayId(matchdays[activeIdx + 1].id)
+                  }
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200/90 bg-white/80 text-slate-700 transition hover:bg-slate-50 disabled:opacity-30 dark:border-white/10 dark:bg-[#141923] dark:text-slate-200 classic:border-[#184234]/20 classic:bg-[#FFFDF8] classic:text-[#132E25]"
+                  aria-label="Jornada siguiente"
+                >
+                  <ChevronRight className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* Acciones de admin de la jornada activa */}
+              {isAdmin && (
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCreateSubModalMatchday(activeMatchday)}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-700 transition hover:bg-emerald-100 dark:border-[#CCFF00]/30 dark:bg-[#CCFF00]/15 dark:text-[#CCFF00] classic:border-[#C85A38]/30 classic:bg-[#C85A38] classic:text-[#FFFDF8]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Crear Subtorneo</span>
+                  </button>
+
+                  {canDeleteActiveMatchday && (
                     <button
                       type="button"
-                      onClick={() => setCreateSubModalMatchday(activeMatchday)}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-extrabold text-emerald-700 transition hover:bg-emerald-100 dark:border-[#CCFF00]/30 dark:bg-[#CCFF00]/15 dark:text-[#CCFF00] classic:border-2 classic:border-[#1E4638] classic:bg-[#D46F4D] classic:text-[#FBF5E8]"
+                      disabled={deletingMatchdayId === activeMatchday.id}
+                      onClick={() =>
+                        handleDeleteEmptyMatchday(activeMatchday.id)
+                      }
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 dark:hover:bg-rose-500/15"
+                      title="Eliminar jornada vacía"
+                      aria-label={`Eliminar ${activeMatchday.name}`}
                     >
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>Crear Subtorneo</span>
+                      {deletingMatchdayId === activeMatchday.id ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-4 w-4" />
+                      )}
                     </button>
-
-                    {canDeleteActiveMatchday && (
-                      <button
-                        type="button"
-                        disabled={deletingMatchdayId === activeMatchday.id}
-                        onClick={() =>
-                          handleDeleteEmptyMatchday(activeMatchday.id)
-                        }
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 dark:hover:bg-rose-500/15"
-                        title="Eliminar jornada vacía"
-                        aria-label={`Eliminar ${activeMatchday.name}`}
-                      >
-                        {deletingMatchdayId === activeMatchday.id ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Trash2 className="h-4 w-4" />
-                        )}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
 
               {/* Lista de subtorneos (tarjetas) de la jornada activa */}
               <div>
@@ -558,7 +502,7 @@ export default function CustomMatchdaysTab({
                           key={sub.id}
                           type="button"
                           onClick={() => onSelectSubtournament(sub.id)}
-                          className="group flex min-h-[124px] flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/50 p-4 text-left transition hover:border-emerald-400 hover:bg-white hover:shadow-md dark:border-white/[0.08] dark:bg-[#0B0E14] dark:hover:border-[#CCFF00]/60 classic:border-2 classic:border-[#1E4638] classic:bg-[#FFFBF4] classic:hover:shadow-[3px_3px_0_#1E4638]"
+                          className="group flex min-h-[124px] flex-col justify-between rounded-2xl border border-slate-200 bg-white/85 p-4 text-left shadow-2xs transition hover:border-emerald-400 hover:bg-white hover:shadow-md dark:border-white/[0.08] dark:bg-[#141923] dark:hover:border-[#CCFF00]/60 classic:border classic:border-[#184234]/18 classic:bg-[#FFFDF8] classic:shadow-[0_6px_18px_-10px_rgba(20,52,41,0.18)] classic:hover:border-[#C85A38]"
                         >
                           <div>
                             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-1.5">

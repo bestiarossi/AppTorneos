@@ -45,22 +45,22 @@
     color-scheme: dark;
   }
 
-  /* MODO CLÁSICO (Club Retro — Arena Kraft, Verde Club #1E4638, Terracota & Ocre) */
+  /* MODO CLÁSICO (Editorial Club — Marfil #F6F1E6, Verde Club #184234, Terracota #C85A38 & Latón #C68B2C) */
   .classic {
-    --app-bg: #E6D6BC;
-    --app-surface: #FBF5E8;
-    --app-surface-2: #EFE2CC;
-    --app-text: #1E4638;
-    --app-muted: #4C6B5E;
-    --app-border: rgba(30, 70, 56, 0.24);
-    --accent-primary: #1E4638;
-    --accent-primary-text: #FBF5E8;
-    --accent-secondary: #D46F4D;
-    --accent-gold: #D9A441;
-    --glass-bg: #FBF5E8;
-    --glass-border: #1E4638;
-    --glass-highlight: rgba(255, 255, 255, 0.75);
-    --glass-shadow: 4px 4px 0px rgba(30, 70, 56, 0.85);
+    --app-bg: #F6F1E6;
+    --app-surface: #FFFDF8;
+    --app-surface-2: #EDE4D3;
+    --app-text: #132E25;
+    --app-muted: #425E53;
+    --app-border: rgba(19, 46, 37, 0.14);
+    --accent-primary: #184234;
+    --accent-primary-text: #FFFDF8;
+    --accent-secondary: #C85A38;
+    --accent-gold: #C68B2C;
+    --glass-bg: #FFFDF8;
+    --glass-border: rgba(19, 46, 37, 0.15);
+    --glass-highlight: rgba(255, 255, 255, 0.9);
+    --glass-shadow: 0 10px 28px -14px rgba(19, 46, 37, 0.18), 0 1px 3px rgba(19, 46, 37, 0.06);
     color-scheme: light;
   }
 
@@ -148,32 +148,26 @@
     linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
 }
 
-/* Patrón clásico de club / papel deportivo retro */
+/* Patrón sutil editorial para Modo Clásico (alto contraste y lectura limpia) */
 .classic .arena-grid-overlay {
   background-image:
-    radial-gradient(rgba(30, 70, 56, 0.13) 1.35px, transparent 1.35px),
-    repeating-linear-gradient(
-      -45deg,
-      rgba(212, 111, 77, 0.045) 0px,
-      rgba(212, 111, 77, 0.045) 12px,
-      transparent 12px,
-      transparent 28px
-    );
-  background-size: 24px 24px, 100% 100%;
-  mask-image: none;
-  -webkit-mask-image: none;
+    linear-gradient(to right, rgba(19, 46, 37, 0.038) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(19, 46, 37, 0.038) 1px, transparent 1px);
+  background-size: 40px 40px;
+  mask-image: radial-gradient(ellipse 85% 65% at 50% 8%, black 25%, transparent 92%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 65% at 50% 8%, black 25%, transparent 92%);
 }
 
-/* Franja tricolor retro del club (solo visible en Modo Clásico) */
+/* Franja tricolor del club (solo visible en Modo Clásico) */
 .classic-heritage-stripe {
   background: linear-gradient(
     90deg,
-    #D46F4D 0%,
-    #D46F4D 33.33%,
-    #D9A441 33.33%,
-    #D9A441 66.66%,
-    #2E735A 66.66%,
-    #2E735A 100%
+    #C85A38 0%,
+    #C85A38 33.33%,
+    #C68B2C 33.33%,
+    #C68B2C 66.66%,
+    #24634D 66.66%,
+    #24634D 100%
   );
 }
 
@@ -190,8 +184,9 @@
 .classic .glass-card {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  border: 2px solid #1E4638;
-  box-shadow: 4px 4px 0px rgba(30, 70, 56, 0.85);
+  background: #FFFDF8;
+  border: 1px solid rgba(19, 46, 37, 0.16);
+  box-shadow: 0 10px 28px -14px rgba(19, 46, 37, 0.18), 0 1px 3px rgba(19, 46, 37, 0.06);
 }
 
 .tabular-nums {
@@ -217,21 +212,21 @@
 }
 
 .classic .podium-gold {
-  background: linear-gradient(135deg, #F6E2B3, #EED08B);
-  border: 2px solid #1E4638;
-  box-shadow: 3px 3px 0px #1E4638;
+  background: linear-gradient(135deg, #FBF0D1, #F3DFA8);
+  border: 1px solid rgba(180, 125, 32, 0.45);
+  box-shadow: 0 6px 18px -10px rgba(180, 125, 32, 0.35);
 }
 
 .classic .podium-silver {
-  background: linear-gradient(135deg, #E8E5DC, #D6D1C4);
-  border: 2px solid #1E4638;
-  box-shadow: 3px 3px 0px #1E4638;
+  background: linear-gradient(135deg, #F4F1EA, #E6E0D3);
+  border: 1px solid rgba(19, 46, 37, 0.22);
+  box-shadow: 0 6px 18px -10px rgba(19, 46, 37, 0.16);
 }
 
 .classic .podium-bronze {
-  background: linear-gradient(135deg, #EBC4B1, #DFAB93);
-  border: 2px solid #1E4638;
-  box-shadow: 3px 3px 0px #1E4638;
+  background: linear-gradient(135deg, #F6DFD3, #EBC5B2);
+  border: 1px solid rgba(200, 90, 56, 0.42);
+  box-shadow: 0 6px 18px -10px rgba(200, 90, 56, 0.28);
 }
 
 @keyframes shimmer-slide {
@@ -435,120 +430,175 @@
     color: #FDBA74;
   }
 
-  /* MODO CLÁSICO (CLUB RETRO) */
+  /* MODO CLÁSICO (EDITORIAL CLUB — ALTO CONTRASTE) */
   .classic .bg-white {
-    background-color: #FBF5E8;
+    background-color: #FFFDF8;
   }
 
   .classic .bg-white\/95,
   .classic .bg-white\/90,
-  .classic .bg-white\/80 {
-    background-color: rgba(251, 245, 232, 0.96);
+  .classic .bg-white\/85,
+  .classic .bg-white\/80,
+  .classic .bg-white\/70 {
+    background-color: #FFFDF8;
   }
 
   .classic .bg-slate-50,
   .classic .bg-slate-50\/70,
   .classic .bg-slate-50\/80,
+  .classic .bg-slate-50\/85,
   .classic .bg-slate-50\/90 {
-    background-color: #EFE2CC;
+    background-color: #EDE4D3;
   }
 
-  .classic .bg-slate-100 {
-    background-color: #E5D4B7;
+  .classic .bg-slate-100,
+  .classic .bg-slate-100\/85 {
+    background-color: #E7DCC7;
   }
 
-  .classic .bg-slate-200 {
-    background-color: #D6C19F;
+  .classic .bg-slate-200,
+  .classic .bg-slate-200\/80 {
+    background-color: #DDD0B8;
+  }
+
+  .classic .hover\:bg-slate-50:hover,
+  .classic .hover\:bg-slate-50\/80:hover,
+  .classic .hover\:bg-slate-100:hover {
+    background-color: rgba(19, 46, 37, 0.055);
   }
 
   .classic .border-slate-200,
   .classic .border-slate-200\/80,
+  .classic .border-slate-200\/90,
   .classic .border-slate-300 {
-    border-color: rgba(30, 70, 56, 0.26);
+    border-color: rgba(19, 46, 37, 0.16);
   }
 
   .classic .border-slate-100 {
-    border-color: rgba(30, 70, 56, 0.14);
+    border-color: rgba(19, 46, 37, 0.1);
   }
 
   .classic .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
-  .classic .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
-    border-color: rgba(30, 70, 56, 0.16);
+  .classic .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+  .classic .divide-slate-200\/60 > :not([hidden]) ~ :not([hidden]),
+  .classic .divide-slate-200\/70 > :not([hidden]) ~ :not([hidden]) {
+    border-color: rgba(19, 46, 37, 0.12);
   }
 
   .classic .text-slate-900 {
-    color: #1E4638;
+    color: #132E25;
   }
 
   .classic .text-slate-800 {
-    color: #255343;
+    color: #1A3C30;
   }
 
   .classic .text-slate-700 {
-    color: #315E4E;
+    color: #274C3F;
   }
 
   .classic .text-slate-600 {
-    color: #4C6B5E;
+    color: #3B5A4F;
   }
 
   .classic .text-slate-500 {
-    color: #607D71;
+    color: #4A685D;
+  }
+
+  .classic .text-slate-400 {
+    color: #5E796F;
   }
 
   .classic .bg-emerald-50,
+  .classic .bg-emerald-50\/30,
   .classic .bg-emerald-50\/40,
   .classic .bg-emerald-50\/50,
+  .classic .bg-emerald-50\/60,
   .classic .bg-emerald-50\/80 {
-    background-color: rgba(30, 70, 56, 0.1);
+    background-color: rgba(24, 66, 52, 0.09);
   }
 
   .classic .bg-emerald-100 {
-    background-color: rgba(30, 70, 56, 0.16);
+    background-color: rgba(24, 66, 52, 0.14);
   }
 
   .classic .border-emerald-200,
   .classic .border-emerald-300 {
-    border-color: #1E4638;
+    border-color: rgba(24, 66, 52, 0.3);
   }
 
   .classic .text-emerald-700,
   .classic .text-emerald-800,
   .classic .text-emerald-600 {
-    color: #1E4638;
+    color: #184234;
   }
 
   .classic .bg-emerald-600,
   .classic .bg-emerald-500 {
-    background-color: #1E4638;
+    background-color: #184234;
+  }
+
+  .classic .bg-emerald-500\/15 {
+    background-color: rgba(24, 66, 52, 0.12);
   }
 
   .classic .bg-sky-50,
+  .classic .bg-sky-50\/70,
   .classic .bg-sky-100 {
-    background-color: rgba(212, 111, 77, 0.16);
+    background-color: rgba(200, 90, 56, 0.12);
   }
 
-  .classic .border-sky-200 {
-    border-color: rgba(212, 111, 77, 0.45);
+  .classic .border-sky-200,
+  .classic .border-sky-200\/80 {
+    border-color: rgba(200, 90, 56, 0.35);
   }
 
   .classic .text-sky-700,
-  .classic .text-sky-800 {
-    color: #A94B2D;
+  .classic .text-sky-800,
+  .classic .text-sky-900 {
+    color: #9C3E22;
   }
 
   .classic .bg-amber-50,
+  .classic .bg-amber-50\/60,
   .classic .bg-amber-100 {
-    background-color: rgba(217, 164, 65, 0.22);
+    background-color: rgba(198, 139, 44, 0.16);
   }
 
   .classic .border-amber-200,
+  .classic .border-amber-200\/80,
   .classic .border-amber-300 {
-    border-color: rgba(161, 111, 24, 0.45);
+    border-color: rgba(180, 120, 26, 0.36);
   }
 
   .classic .text-amber-700,
-  .classic .text-amber-800 {
-    color: #7D5310;
+  .classic .text-amber-800,
+  .classic .text-amber-900 {
+    color: #7A4F0D;
+  }
+
+  .classic .bg-indigo-50 {
+    background-color: rgba(24, 66, 52, 0.09);
+  }
+
+  .classic .border-indigo-200 {
+    border-color: rgba(24, 66, 52, 0.22);
+  }
+
+  .classic .text-indigo-700 {
+    color: #184234;
+  }
+
+  .classic .bg-rose-50 {
+    background-color: rgba(190, 48, 56, 0.1);
+  }
+
+  .classic .border-rose-200 {
+    border-color: rgba(190, 48, 56, 0.28);
+  }
+
+  .classic .text-rose-600,
+  .classic .text-rose-700 {
+    color: #A62631;
   }
 }

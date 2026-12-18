@@ -88,7 +88,7 @@ function AwardCard({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, delay }}
-      className="rounded-2xl border border-slate-200/80 bg-white/80 p-4 shadow-2xs backdrop-blur-sm dark:border-white/[0.08] dark:bg-[#141923] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]"
+      className="rounded-2xl border border-slate-200/80 bg-white/80 p-4 shadow-2xs backdrop-blur-sm dark:border-white/[0.08] dark:bg-[#141923] classic:border classic:border-[#184234]/18 classic:bg-[#FFFDF8] classic:shadow-[0_6px_18px_-10px_rgba(19,46,37,0.16)]"
     >
       <div className="mb-3 flex items-center justify-between gap-2">
         <span
@@ -407,7 +407,7 @@ export default function TournamentSummaryTab({
               whileTap={{ scale: 0.96 }}
               type="button"
               onClick={() => setIsWrappedOpen(true)}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 px-3.5 py-2 text-xs font-black tracking-wide text-white uppercase shadow-md transition hover:brightness-110 dark:bg-[#CCFF00] dark:bg-none dark:text-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#D46F4D] classic:bg-none classic:text-[#FBF5E8] classic:shadow-[2px_2px_0_#1E4638]"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 px-3.5 py-2 text-xs font-black tracking-wide text-white uppercase shadow-md transition hover:brightness-110 dark:bg-[#CCFF00] dark:bg-none dark:text-[#0B0E14] classic:bg-[#C85A38] classic:bg-none classic:text-[#FFFDF8] classic:shadow-sm"
             >
               <Play className="h-3.5 w-3.5 fill-current" />
               <span>Resumen Animado</span>
@@ -771,7 +771,7 @@ export default function TournamentSummaryTab({
               return (
                 <div
                   key={imp.category}
-                  className="rounded-2xl border border-slate-200/80 bg-white/80 p-4 dark:border-white/[0.08] dark:bg-[#141923] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]"
+                  className="rounded-2xl border border-slate-200/80 bg-white/80 p-4 dark:border-white/[0.08] dark:bg-[#141923] classic:border classic:border-[#184234]/18 classic:bg-[#FFFDF8] classic:shadow-[0_6px_18px_-10px_rgba(19,46,37,0.16)]"
                 >
                   <p className="mb-3 text-xs font-black tracking-wider text-indigo-600 uppercase dark:text-[#CCFF00] classic:text-[#D46F4D]">
                     Categoría: {imp.category}
