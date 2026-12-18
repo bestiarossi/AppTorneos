@@ -12,7 +12,6 @@ import {
   LogOut,
   Medal,
   Swords,
-  Target,
   Trash2,
   Trophy,
   User,
@@ -419,7 +418,7 @@ export default function ProfileModal({
                   </div>
                 ) : (
                   <>
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <div className="grid grid-cols-3 gap-2">
                       <div className="podium-gold rounded-2xl border p-3 text-center">
                         <Crown className="mx-auto h-5 w-5 text-amber-500" />
                         <p className="mt-1 text-2xl font-black text-amber-900 tabular-nums dark:text-amber-200">
@@ -447,16 +446,6 @@ export default function ProfileModal({
                         </p>
                         <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                           Victorias
-                        </p>
-                      </div>
-
-                      <div className="rounded-2xl border border-violet-200 bg-violet-50/70 p-3 text-center dark:border-violet-500/35 dark:bg-violet-500/15">
-                        <Target className="mx-auto h-5 w-5 text-violet-600 dark:text-violet-400" />
-                        <p className="mt-1 text-2xl font-black text-violet-800 tabular-nums dark:text-violet-200">
-                          {career.prodePoints}
-                        </p>
-                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-violet-700 dark:text-violet-300">
-                          Pts Prode
                         </p>
                       </div>
                     </div>

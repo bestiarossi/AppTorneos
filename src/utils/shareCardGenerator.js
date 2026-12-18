@@ -162,7 +162,6 @@ function drawAvatarCircle(ctx, { x, y, radius, name, image, borderColor }) {
 export async function generateTournamentShareCard({
   tournament,
   summary,
-  prodeLeader = null,
   theme = 'dark',
 }) {
   if (typeof document === 'undefined' || !tournament || !summary) {
@@ -224,15 +223,6 @@ export async function generateTournamentShareCard({
       participant: summary.woodenSpoon.participant,
       title: summary.woodenSpoon.participant.name,
       sub: summary.woodenSpoon.headline,
-    });
-  }
-  if (prodeLeader && awardEntries.length < 4) {
-    awardEntries.push({
-      badge: '🎯 LÍDER DEL PRODE',
-      accent: '#6366f1',
-      participant: prodeLeader.participant,
-      title: prodeLeader.participant.name,
-      sub: `${prodeLeader.points} pts · ${prodeLeader.effectivenessPct}% efect.`,
     });
   }
 

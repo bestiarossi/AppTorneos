@@ -36,8 +36,6 @@ export async function fetchUserCareer(userId) {
       matchesLost: 0,
       winRatePct: 0,
       subtournamentsWon: 0,
-      prodePoints: 0,
-      prodeFullHits: 0,
       trophies: [],
     };
   }
@@ -46,7 +44,7 @@ export async function fetchUserCareer(userId) {
     new Set(myParticipants.map((p) => p.tournament_id))
   );
 
-  // 2. Traer torneos, partidos, eliminaciones, subtorneos y votos de prode del usuario
+  // 2. Traer torneos, partidos, eliminaciones y subtorneos del usuario
   const [
     tournamentsRes,
     matchesRes,
@@ -54,8 +52,6 @@ export async function fetchUserCareer(userId) {
     subtournamentsRes,
     subEntriesRes,
     subMembersRes,
-    prodeVotesRes,
-    prodePollsRes,
   ] = await Promise.all([
     supabase
       .from('tournaments')
@@ -82,14 +78,6 @@ export async function fetchUserCareer(userId) {
     supabase
       .from('subtournament_entry_members')
       .select('*'),
-    supabase
-      .from('prediction_votes')
-      .select('*')
-      .eq('user_id', userId),
-    supabase
-      .from('prediction_polls')
-      .select('*')
-      .in('tournament_id', tournamentIds),
   ]);
 
   const tournaments = tournamentsRes.data || [];
@@ -98,8 +86,6 @@ export async function fetchUserCareer(userId) {
   const completedSubs = subtournamentsRes.data || [];
   const allSubEntries = subEntriesRes.data || [];
   const allSubMembers = subMembersRes.data || [];
-  const userVotes = prodeVotesRes.data || [];
-  const polls = prodePollsRes.data || [];
 
   const myParticipantIds = new Set(myParticipants.map((p) => p.id));
   const myParticipantByTournament = new Map(
@@ -264,28 +250,6 @@ export async function fetchUserCareer(userId) {
     }
   });
 
-  // Puntos y aciertos acumulados en el Prode
-  let prodePoints = 0;
-  let prodeFullHits = 0;
-
-  const pollMap = new Map(polls.map((p) => [p.id, p]));
-
-  userVotes.forEach((vote) => {
-    const poll = pollMap.get(vote.poll_id);
-    if (!poll || poll.status !== 'closed') return;
-
-    if (poll.prediction_mode === 'exact_score') {
-      if (
-        vote.predicted_score_a !== null &&
-        vote.predicted_score_b !== null
-      ) {
-        prodePoints += 1;
-      }
-    } else {
-      prodePoints += 1;
-    }
-  });
-
   trophies.sort((a, b) => {
     if (a.place !== b.place) return a.place - b.place;
     return b.year - a.year;
@@ -304,8 +268,6 @@ export async function fetchUserCareer(userId) {
     winRatePct:
       matchesPlayed > 0 ? Math.round((matchesWon / matchesPlayed) * 100) : 0,
     subtournamentsWon,
-    prodePoints,
-    prodeFullHits,
     trophies,
   };
 }

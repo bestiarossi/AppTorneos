@@ -420,11 +420,11 @@ export default function CustomMatchdaysTab({
             </div>
           )}
 
-          {/* Tarjeta principal de la Jornada Seleccionada */}
+          {/* Jornada Seleccionada (sin tarjeta envolvente; las tarjetas son solo los subtorneos) */}
           {activeMatchday && (
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/[0.08] dark:bg-[#141923] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]">
+            <div className="space-y-3 pt-1">
               {/* Header de la jornada activa + Renombrar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 bg-slate-50/90 px-4 py-3.5 sm:px-5 dark:border-white/[0.08] dark:bg-[#0B0E14]/70 classic:border-b-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5 dark:border-white/[0.08] classic:border-[#1E4638]/20">
                 <div className="min-w-0 flex-1">
                   {isAdmin && editingName ? (
                     <form
@@ -530,10 +530,10 @@ export default function CustomMatchdaysTab({
                 )}
               </div>
 
-              {/* Lista grande de subtorneos de la jornada activa */}
-              <div className="p-4 sm:p-5">
+              {/* Lista de subtorneos (tarjetas) de la jornada activa */}
+              <div>
                 {mdSubs.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-10 text-center text-xs text-slate-500 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-400">
+                  <div className="border-y border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-500 dark:border-white/10 dark:text-slate-400">
                     {categoryFilter !== 'all'
                       ? `No hay subtorneos de "${categoryFilter}" en ${activeMatchday.name}.`
                       : isAdmin
@@ -541,7 +541,7 @@ export default function CustomMatchdaysTab({
                       : `Sin subtorneos cargados en ${activeMatchday.name}.`}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {mdSubs.map((sub) => {
                       const formatMeta = getSubtournamentFormatMeta(sub.format);
                       const subCategory = getSubtournamentCategory(sub);

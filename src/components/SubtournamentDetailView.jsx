@@ -946,8 +946,8 @@ export default function SubtournamentDetailView({
         </div>
       )}
 
-      {/* Tarjeta resumen del Subtorneo + Categoría */}
-      <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/55">
+      {/* Resumen del Subtorneo + Categoría (sin tarjeta) */}
+      <div className="border-b border-slate-200/80 pb-3 dark:border-white/[0.08] classic:border-[#1E4638]/20">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex-1">
             <div className="mb-1.5 flex flex-wrap items-center gap-2">
@@ -1133,9 +1133,9 @@ export default function SubtournamentDetailView({
         </div>
       )}
 
-      {/* Contenedor con pestañas internas (Tabla y Cruces primero) */}
-      <div className="rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/70">
-        <div className="flex overflow-x-auto border-b border-slate-200 px-2 pt-1 dark:border-slate-800">
+      {/* Contenedor con pestañas internas (sin tarjeta envolvente) */}
+      <div>
+        <div className="flex overflow-x-auto border-b border-slate-200 dark:border-slate-800">
           {subtournament.format === 'manual' ? (
             <button
               type="button"
@@ -1216,7 +1216,7 @@ export default function SubtournamentDetailView({
           )}
         </div>
 
-        <div className="p-4 sm:p-5">
+        <div className="pt-3 sm:pt-4">
           {innerTab === 'player_stats' ? (
             <TournamentScorersTab
               tournament={{ id: subtournament.tournament_id, name: tournamentName }}

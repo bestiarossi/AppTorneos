@@ -3,7 +3,6 @@ import { motion } from 'framer-motion';
 import {
   Crown,
   Flame,
-  Medal,
   Skull,
   Trophy,
   Users,
@@ -13,103 +12,6 @@ import { getKnockoutSeriesStatus } from '../utils/tournamentEngine';
 import Avatar from './Avatar';
 import PlayerBadges from './PlayerBadges';
 import WhatsAppShareButton from './WhatsAppShareButton';
-
-const PODIUM_STYLES = {
-  1: {
-    cardClass: 'podium-gold sm:-translate-y-1.5',
-    badgeClass:
-      'bg-amber-400/25 text-amber-800 border-amber-400/60 dark:text-amber-200',
-    iconClass: 'text-amber-500 dark:text-amber-300',
-    label: '1.º Puesto',
-  },
-  2: {
-    cardClass: 'podium-silver',
-    badgeClass:
-      'bg-slate-300/35 text-slate-800 border-slate-400/50 dark:text-slate-200',
-    iconClass: 'text-slate-500 dark:text-slate-300',
-    label: '2.º Puesto',
-  },
-  3: {
-    cardClass: 'podium-bronze',
-    badgeClass:
-      'bg-orange-400/25 text-orange-800 border-orange-400/50 dark:text-orange-200',
-    iconClass: 'text-orange-500 dark:text-orange-300',
-    label: '3.º Puesto',
-  },
-};
-
-function PodiumShowcase({ items = [], badgesMap = null }) {
-  if (items.length === 0) return null;
-
-  const displayOrder =
-    items.length >= 3
-      ? [
-          items.find((i) => i.place === 2),
-          items.find((i) => i.place === 1),
-          items.find((i) => i.place === 3),
-        ].filter(Boolean)
-      : items;
-
-  return (
-    <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-3">
-      {displayOrder.map((item, idx) => {
-        const style = PODIUM_STYLES[item.place] || PODIUM_STYLES[3];
-        const Icon = item.place === 1 ? Crown : Medal;
-        const playerBadges = badgesMap?.get(item.id) || [];
-
-        return (
-          <motion.div
-            key={`${item.place}-${item.id}`}
-            initial={{ opacity: 0, y: 12, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{
-              type: 'spring',
-              stiffness: 360,
-              damping: 26,
-              delay: idx * 0.06,
-            }}
-            className={`relative flex flex-col justify-between rounded-2xl border p-3.5 backdrop-blur-sm transition-transform ${style.cardClass}`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-extrabold ${style.badgeClass}`}
-              >
-                <Icon className={`h-3 w-3 ${style.iconClass}`} />
-                <span>{style.label}</span>
-              </span>
-
-              {item.isCurrentUser && (
-                <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                  Tú
-                </span>
-              )}
-            </div>
-
-            <div className="mt-2.5 flex items-center gap-2.5">
-              <Avatar
-                name={item.name}
-                url={item.avatarUrl}
-                size="md"
-                highlight={item.place === 1}
-              />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1">
-                  <p className="truncate text-sm font-black text-slate-900 dark:text-white">
-                    {item.name}
-                  </p>
-                  <PlayerBadges badges={playerBadges} max={1} compact />
-                </div>
-                <p className="mt-0.5 truncate text-xs font-semibold text-slate-600 tabular-nums dark:text-slate-300">
-                  {item.subtitle}
-                </p>
-              </div>
-            </div>
-          </motion.div>
-        );
-      })}
-    </div>
-  );
-}
 
 export default function TournamentStandingsTab({
   tournament,
@@ -398,43 +300,6 @@ export default function TournamentStandingsTab({
     return rows;
   }, [format, participants, eliminations]);
 
-  const podiumItems = useMemo(() => {
-    if (format === 'league') {
-      const hasAnyPlayed = leagueStandings.some((r) => r.played > 0);
-      if (!hasAnyPlayed) return [];
-      return leagueStandings.slice(0, 3).map((row) => {
-        const dg = row.goalDiff > 0 ? `+${row.goalDiff}` : `${row.goalDiff}`;
-        return {
-          id: row.participant.id,
-          place: row.rank,
-          name: row.participant.name,
-          avatarUrl: resolveParticipantAvatar(row.participant),
-          subtitle: `${row.points} pts · DG ${dg}`,
-          isCurrentUser:
-            Boolean(currentUserId) && row.participant.user_id === currentUserId,
-        };
-      });
-    }
-
-    if (format === 'knockout') {
-      const placed = knockoutStandings
-        .filter((r) => r.finalPlace && r.finalPlace <= 3)
-        .sort((a, b) => a.finalPlace - b.finalPlace);
-      if (placed.length === 0) return [];
-      return placed.map((row) => ({
-        id: row.participant.id,
-        place: row.finalPlace,
-        name: row.participant.name,
-        avatarUrl: resolveParticipantAvatar(row.participant),
-        subtitle: row.statusLabel,
-        isCurrentUser:
-          Boolean(currentUserId) && row.participant.user_id === currentUserId,
-      }));
-    }
-
-    return [];
-  }, [format, leagueStandings, knockoutStandings, currentUserId]);
-
   function buildWhatsAppText() {
     const title = `🏆 *${tournament?.name || 'Torneo'}* — Tabla de Posiciones`;
     const lines = [title, ''];
@@ -473,12 +338,12 @@ export default function TournamentStandingsTab({
 
   if (participants.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-6 py-12 text-center">
+      <div className="border-y border-dashed border-slate-200 py-10 text-center dark:border-slate-800">
         <Users className="mx-auto mb-2.5 h-8 w-8 text-slate-400" />
-        <h3 className="text-sm font-bold text-slate-900">
+        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
           No hay participantes inscritos
         </h3>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
           Agrega participantes para visualizar la tabla de posiciones.
         </p>
       </div>
@@ -486,64 +351,46 @@ export default function TournamentStandingsTab({
   }
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-          Tabla de Posiciones
-        </h3>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          {format === 'league'
-            ? hasLeagueTiebreaker
-              ? '3 pts victoria · 2 pts ganar en desempate · 1 pt perder en desempate.'
-              : '3 pts por victoria · 1 pt por empate · Desempate por diferencia y goles a favor.'
-            : format === 'knockout'
-            ? 'Clasificación según avance y resultados en las llaves eliminatorias.'
-            : 'Orden de supervivencia según las eliminaciones registradas.'}
-        </p>
-      </div>
-
-      <PodiumShowcase items={podiumItems} badgesMap={badgesMap} />
-
+    <div className="space-y-3">
       {format === 'league' && (
-        <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white/80 shadow-2xs backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/60">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200/80 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-400">
-                  <th className="w-12 px-3 py-3 text-center">Pos</th>
-                  <th className="px-3 py-3">Competidor</th>
-                  <th className="px-2 py-3 text-center" title="Partidos Jugados">
-                    PJ
-                  </th>
-                  <th className="px-2 py-3 text-center" title="Ganados">
-                    G
-                  </th>
-                  <th className="px-2 py-3 text-center" title="Empatados">
-                    E
-                  </th>
-                  <th className="px-2 py-3 text-center" title="Perdidos">
-                    P
-                  </th>
-                  <th
-                    className="hidden px-2 py-3 text-center sm:table-cell"
-                    title="Goles a Favor"
-                  >
-                    GF
-                  </th>
-                  <th
-                    className="hidden px-2 py-3 text-center sm:table-cell"
-                    title="Goles en Contra"
-                  >
-                    GC
-                  </th>
-                  <th className="px-2 py-3 text-center" title="Diferencia de Gol">
-                    DG
-                  </th>
-                  <th className="px-3.5 py-3 text-right">Pts</th>
-                </tr>
-              </thead>
+        <div className="overflow-x-auto border-y border-slate-200/80 dark:border-white/[0.08] classic:border-[#1E4638]/25">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200/80 text-[10px] font-bold uppercase tracking-wider text-slate-500 sm:text-[11px] dark:border-white/[0.08] dark:text-slate-400 classic:border-[#1E4638]/20 classic:text-[#315E4E]">
+                <th className="w-10 px-1.5 py-2.5 text-center sm:w-12 sm:px-3">Pos</th>
+                <th className="px-2 py-2.5 sm:px-3">Competidor</th>
+                <th className="px-1.5 py-2.5 text-center sm:px-2" title="Partidos Jugados">
+                  PJ
+                </th>
+                <th className="px-1.5 py-2.5 text-center sm:px-2" title="Ganados">
+                  G
+                </th>
+                <th className="px-1.5 py-2.5 text-center sm:px-2" title="Empatados">
+                  E
+                </th>
+                <th className="px-1.5 py-2.5 text-center sm:px-2" title="Perdidos">
+                  P
+                </th>
+                <th
+                  className="hidden px-2 py-2.5 text-center sm:table-cell"
+                  title="Goles a Favor"
+                >
+                  GF
+                </th>
+                <th
+                  className="hidden px-2 py-2.5 text-center sm:table-cell"
+                  title="Goles en Contra"
+                >
+                  GC
+                </th>
+                <th className="px-1.5 py-2.5 text-center sm:px-2" title="Diferencia de Gol">
+                  DG
+                </th>
+                <th className="px-2 py-2.5 text-right sm:px-3.5">Pts</th>
+              </tr>
+            </thead>
 
-              <tbody className="divide-y divide-slate-100 tabular-nums dark:divide-slate-800/80">
+            <tbody className="divide-y divide-slate-200/60 tabular-nums dark:divide-white/[0.06] classic:divide-[#1E4638]/15">
                 {leagueStandings.map((row, idx) => {
                   const isCurrentUser =
                     Boolean(currentUserId) &&
@@ -639,29 +486,27 @@ export default function TournamentStandingsTab({
               </tbody>
             </table>
           </div>
-        </div>
       )}
 
       {format === 'knockout' && (
-        <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white/80 shadow-2xs backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/60">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200/80 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-400">
-                  <th className="w-12 px-3 py-3 text-center">Pos</th>
-                  <th className="px-3 py-3">Competidor</th>
-                  <th className="px-3 py-3">Estado</th>
-                  <th className="hidden px-2.5 py-3 text-center sm:table-cell">
-                    PJ
-                  </th>
-                  <th className="hidden px-2.5 py-3 text-center sm:table-cell">
-                    G-E-P
-                  </th>
-                  <th className="px-3 py-3 text-right">DG</th>
-                </tr>
-              </thead>
+        <div className="overflow-x-auto border-y border-slate-200/80 dark:border-white/[0.08] classic:border-[#1E4638]/25">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200/80 text-[10px] font-bold uppercase tracking-wider text-slate-500 sm:text-[11px] dark:border-white/[0.08] dark:text-slate-400 classic:border-[#1E4638]/20 classic:text-[#315E4E]">
+                <th className="w-10 px-1.5 py-2.5 text-center sm:w-12 sm:px-3">Pos</th>
+                <th className="px-2 py-2.5 sm:px-3">Competidor</th>
+                <th className="px-2 py-2.5 sm:px-3">Estado</th>
+                <th className="hidden px-2.5 py-2.5 text-center sm:table-cell">
+                  PJ
+                </th>
+                <th className="hidden px-2.5 py-2.5 text-center sm:table-cell">
+                  G-E-P
+                </th>
+                <th className="px-2 py-2.5 text-right sm:px-3">DG</th>
+              </tr>
+            </thead>
 
-              <tbody className="divide-y divide-slate-100 tabular-nums dark:divide-slate-800/80">
+            <tbody className="divide-y divide-slate-200/60 tabular-nums dark:divide-white/[0.06] classic:divide-[#1E4638]/15">
                 {knockoutStandings.map((row, idx) => {
                   const isCurrentUser =
                     Boolean(currentUserId) &&
@@ -758,11 +603,10 @@ export default function TournamentStandingsTab({
               </tbody>
             </table>
           </div>
-        </div>
       )}
 
       {format === 'last_standing' && (
-        <div className="space-y-2">
+        <div className="divide-y divide-slate-200/70 border-y border-slate-200/80 dark:divide-white/[0.06] dark:border-white/[0.08] classic:divide-[#1E4638]/15 classic:border-[#1E4638]/25">
           {lastStandingStandings.map((row, idx) => {
             const isCurrentUser =
               Boolean(currentUserId) &&
@@ -773,18 +617,18 @@ export default function TournamentStandingsTab({
               <motion.div
                 layout
                 key={row.participant.id}
-                initial={{ opacity: 0, y: 8 }}
+                initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{
-                  duration: 0.22,
-                  delay: Math.min(idx * 0.04, 0.35),
+                  duration: 0.2,
+                  delay: Math.min(idx * 0.035, 0.3),
                 }}
-                className={`flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-3 transition ${
+                className={`flex items-center justify-between gap-2 px-2 py-2.5 transition ${
                   row.isChampion
-                    ? 'podium-gold'
+                    ? 'bg-amber-50/60 dark:bg-amber-500/10'
                     : row.isActive
-                    ? 'border-emerald-200/80 bg-emerald-50/40 dark:border-emerald-500/35 dark:bg-emerald-500/12'
-                    : 'border-slate-200/80 bg-white/75 opacity-85 dark:border-slate-800 dark:bg-slate-900/50'
+                    ? 'bg-emerald-50/30 dark:bg-emerald-500/[0.06]'
+                    : 'opacity-80'
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-2.5">

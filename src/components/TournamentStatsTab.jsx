@@ -65,7 +65,7 @@ function FormBadge({ item }) {
 
 function KpiCard({ icon: Icon, iconBg, label, value, subtext }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-white/[0.08] dark:bg-[#141923] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]">
+    <div className="border-b border-slate-200/80 py-2.5 dark:border-white/[0.08] classic:border-[#1E4638]/20">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
           {label}
@@ -97,7 +97,7 @@ function HighlightCard({
   participant = null,
 }) {
   return (
-    <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-900/55">
+    <div className="flex items-start gap-3 border-b border-slate-200/70 py-3 dark:border-white/[0.08]">
       {participant ? (
         <Avatar
           name={participant.name}
@@ -242,7 +242,7 @@ function MatchdayProgressionChart({ orderedPlayerStats, matchdays }) {
   const yTicks = [0, Math.round(maxPoints / 2), maxPoints];
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#141923] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]">
+    <div className="border-t border-slate-200/80 pt-4 dark:border-white/[0.08] classic:border-[#1E4638]/20">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white classic:text-[#1E4638]">
@@ -400,7 +400,7 @@ function PointsByCategoryChart({ orderedPlayerStats, categoryBuckets }) {
   const maxTotal = Math.max(1, ...playersWithPoints.map((p) => p.totalPoints));
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#141923] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]">
+    <div className="border-t border-slate-200/80 pt-4 dark:border-white/[0.08] classic:border-[#1E4638]/20">
       <div className="mb-3">
         <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white classic:text-[#1E4638]">
           <BarChart3 className="h-4 w-4 text-indigo-500 dark:text-[#CCFF00] classic:text-[#D46F4D]" />
@@ -757,7 +757,7 @@ function MatchBasedStatsView({
       )}
 
       {stats.completedCount > 0 && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/70">
+        <div className="border-t border-slate-200/80 pt-4 dark:border-white/[0.08]">
           <h3 className="mb-1 text-sm font-bold text-slate-900 dark:text-white">
             Efectividad por participante
           </h3>
@@ -813,7 +813,7 @@ function MatchBasedStatsView({
       )}
 
       {selectedStats && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/70">
+        <div className="border-t border-slate-200/80 pt-4 dark:border-white/[0.08]">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-slate-800">
             <div className="flex items-center gap-2.5">
               <Avatar
@@ -932,7 +932,7 @@ function MatchBasedStatsView({
       )}
 
       {participants.length >= 2 && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/70">
+        <div className="border-t border-slate-200/80 pt-4 dark:border-white/[0.08]">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Swords className="h-4 w-4 text-amber-600" />
@@ -1136,7 +1136,7 @@ function LastStandingStatsView({ participants, eliminations, currentUserId }) {
         </div>
       )}
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/70">
+      <div className="border-t border-slate-200/80 pt-4 dark:border-white/[0.08]">
         <h3 className="mb-1 text-sm font-bold text-slate-900 dark:text-white">
           Índice de resistencia
         </h3>
@@ -1446,7 +1446,7 @@ function CustomStatsView({
       </div>
 
       {/* Bloque 1: Selector de Tablas Generales */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#141923] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]">
+      <div className="border-t border-slate-200/80 pt-4 dark:border-white/[0.08] classic:border-[#1E4638]/20">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="text-sm font-extrabold text-slate-900 dark:text-white classic:text-[#1E4638]">
@@ -1637,7 +1637,7 @@ function CustomStatsView({
 
       {/* Bloque 4: H2H (Cara a Cara & Socios de Equipo) */}
       {participants.length >= 2 && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-white/[0.08] dark:bg-[#141923] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]">
+        <div className="border-t border-slate-200/80 pt-4 dark:border-white/[0.08] classic:border-[#1E4638]/20">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Swords className="h-4 w-4 text-amber-500" />

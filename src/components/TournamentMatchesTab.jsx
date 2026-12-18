@@ -10,7 +10,6 @@ import {
   RefreshCw,
   RotateCcw,
   Swords,
-  Target,
   UserX,
   Users,
 } from 'lucide-react';
@@ -53,55 +52,6 @@ function FormMiniDots({ outcomes = [], align = 'left' }) {
   );
 }
 
-function ProdeTrendBar({ trend, nameA, nameB, compact = false }) {
-  if (!trend || trend.total === 0) {
-    return (
-      <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
-        Sin votos en el Prode aún · ¡Sé el primero!
-      </p>
-    );
-  }
-
-  return (
-    <div className={compact ? 'space-y-1' : 'space-y-1.5'}>
-      <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
-        {trend.pctA > 0 && (
-          <div
-            className="h-full bg-emerald-500 transition-all duration-300"
-            style={{ width: `${trend.pctA}%` }}
-          />
-        )}
-        {trend.pctDraw > 0 && (
-          <div
-            className="h-full bg-amber-400 transition-all duration-300"
-            style={{ width: `${trend.pctDraw}%` }}
-          />
-        )}
-        {trend.pctB > 0 && (
-          <div
-            className="h-full bg-sky-500 transition-all duration-300"
-            style={{ width: `${trend.pctB}%` }}
-          />
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold tabular-nums">
-        <span className="truncate text-emerald-700 dark:text-emerald-300">
-          {trend.pctA}% {nameA}
-        </span>
-        {trend.pctDraw > 0 && (
-          <span className="text-amber-700 dark:text-amber-300">
-            {trend.pctDraw}% Empate
-          </span>
-        )}
-        <span className="truncate text-sky-700 dark:text-sky-300">
-          {trend.pctB}% {nameB}
-        </span>
-      </div>
-    </div>
-  );
-}
-
 export default function TournamentMatchesTab({
   tournament,
   participants,
@@ -119,9 +69,6 @@ export default function TournamentMatchesTab({
   onEliminateParticipant,
   onRevertElimination,
   onResetAllEliminations,
-  prodePolls = [],
-  prodeVotes = [],
-  onOpenProde = null,
 }) {
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const [confirmResetEliminations, setConfirmResetEliminations] =
@@ -171,60 +118,6 @@ export default function TournamentMatchesTab({
     return trimmed;
   }, [matches]);
 
-  const pollByMatchId = useMemo(() => {
-    const map = new Map();
-    if (!prodePolls || prodePolls.length === 0) return map;
-
-    const votesByPoll = new Map();
-    (prodeVotes || []).forEach((v) => {
-      if (!votesByPoll.has(v.poll_id)) votesByPoll.set(v.poll_id, []);
-      votesByPoll.get(v.poll_id).push(v);
-    });
-
-    prodePolls.forEach((poll) => {
-      const targetMatchId = poll.match_id || poll.subtournament_match_id;
-      if (!targetMatchId) return;
-
-      const votes = votesByPoll.get(poll.id) || [];
-      let countA = 0;
-      let countDraw = 0;
-      let countB = 0;
-
-      votes.forEach((v) => {
-        let out = v.predicted_outcome;
-        if (
-          !out &&
-          v.predicted_score_a !== null &&
-          v.predicted_score_b !== null
-        ) {
-          out =
-            v.predicted_score_a > v.predicted_score_b
-              ? 'a'
-              : v.predicted_score_b > v.predicted_score_a
-              ? 'b'
-              : 'draw';
-        }
-        if (out === 'a') countA += 1;
-        else if (out === 'b') countB += 1;
-        else if (out === 'draw') countDraw += 1;
-      });
-
-      const total = countA + countDraw + countB;
-      map.set(targetMatchId, {
-        poll,
-        votesCount: votes.length,
-        trend: {
-          total,
-          pctA: total > 0 ? Math.round((countA / total) * 100) : 0,
-          pctDraw: total > 0 ? Math.round((countDraw / total) * 100) : 0,
-          pctB: total > 0 ? Math.round((countB / total) * 100) : 0,
-        },
-      });
-    });
-
-    return map;
-  }, [prodePolls, prodeVotes]);
-
   async function handleConfirmGenerate() {
     setConfirmRegenerate(false);
     await onGenerateMatches();
@@ -239,138 +132,8 @@ export default function TournamentMatchesTab({
     const isDraw =
       isCompleted && (m.is_draw || (hasScores && m.score_a === m.score_b));
     const canEdit = isAdmin && pA && pB;
-    const pollInfo = pollByMatchId.get(m.id) || null;
     const formA = recentFormMap.get(m.participant_a_id) || [];
     const formB = recentFormMap.get(m.participant_b_id) || [];
-
-    if (pollInfo) {
-      const isPollOpen = pollInfo.poll.status === 'open' && !isCompleted;
-
-      return (
-        <div
-          key={m.id}
-          className="bg-gradient-to-b from-emerald-50/35 via-white/50 to-transparent p-3.5 sm:p-4 dark:from-emerald-500/8 dark:via-slate-900/40"
-        >
-          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${
-                  isPollOpen
-                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
-                    : 'bg-slate-200/80 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                }`}
-              >
-                {isPollOpen && (
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                )}
-                <Target className="h-3 w-3" />
-                <span>{isPollOpen ? 'Prode activo' : 'Prode cerrado'}</span>
-              </span>
-              <span className="text-[11px] font-semibold text-slate-500 tabular-nums dark:text-slate-400">
-                {pollInfo.votesCount} {pollInfo.votesCount === 1 ? 'voto' : 'votos'}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {onOpenProde && isPollOpen && (
-                <button
-                  type="button"
-                  onClick={onOpenProde}
-                  className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300"
-                >
-                  <span>Votar en Prode</span>
-                </button>
-              )}
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={() => onOpenMatchModal(m, null)}
-                  className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">
-                    {isCompleted ? 'Editar' : 'Resultado'}
-                  </span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
-            <div className="flex min-w-0 items-center justify-end gap-2.5">
-              <div className="min-w-0 text-right">
-                <p
-                  className={`truncate text-xs sm:text-sm ${
-                    winnerId === m.participant_a_id
-                      ? 'font-black text-emerald-700 dark:text-emerald-400'
-                      : 'font-bold text-slate-900 dark:text-white'
-                  }`}
-                >
-                  {pA?.name || 'Por definir'}
-                </p>
-                <FormMiniDots outcomes={formA} align="right" />
-              </div>
-              <Avatar
-                name={pA?.name || '?'}
-                url={resolveParticipantAvatar(pA)}
-                size="md"
-                highlight={winnerId === m.participant_a_id}
-              />
-            </div>
-
-            <div className="flex min-w-[74px] justify-center sm:min-w-[88px]">
-              {!isCompleted ? (
-                <span className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-extrabold text-slate-600 shadow-2xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                  <Clock className="h-3.5 w-3.5" />
-                  <span>VS</span>
-                </span>
-              ) : hasScores ? (
-                <span className="rounded-xl bg-slate-900 px-3 py-1.5 font-mono text-sm font-black text-white shadow-xs tabular-nums dark:border dark:border-emerald-500/35 dark:bg-emerald-500/20 dark:text-emerald-200">
-                  {m.score_a} - {m.score_b}
-                </span>
-              ) : isDraw ? (
-                <span className="rounded-xl bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
-                  Empate
-                </span>
-              ) : (
-                <span className="rounded-xl bg-emerald-100 px-3 py-1.5 text-xs font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
-                  {winnerId === m.participant_a_id ? 'G - P' : 'P - G'}
-                </span>
-              )}
-            </div>
-
-            <div className="flex min-w-0 items-center justify-start gap-2.5">
-              <Avatar
-                name={pB?.name || '?'}
-                url={resolveParticipantAvatar(pB)}
-                size="md"
-                highlight={winnerId === m.participant_b_id}
-              />
-              <div className="min-w-0 text-left">
-                <p
-                  className={`truncate text-xs sm:text-sm ${
-                    winnerId === m.participant_b_id
-                      ? 'font-black text-emerald-700 dark:text-emerald-400'
-                      : 'font-bold text-slate-900 dark:text-white'
-                  }`}
-                >
-                  {pB?.name || 'Por definir'}
-                </p>
-                <FormMiniDots outcomes={formB} align="left" />
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-3 rounded-xl border border-slate-200/70 bg-white/75 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/45">
-            <ProdeTrendBar
-              trend={pollInfo.trend}
-              nameA={pA?.name || 'A'}
-              nameB={pB?.name || 'B'}
-            />
-          </div>
-        </div>
-      );
-    }
 
     const RowTag = canEdit ? motion.button : motion.div;
 
@@ -595,7 +358,6 @@ export default function TournamentMatchesTab({
                   }
 
                   const isSingleLeg = !leg2;
-                  const leg1Poll = pollByMatchId.get(leg1.id) || null;
 
                   if (isSingleLeg) {
                     const canEdit =
@@ -611,8 +373,6 @@ export default function TournamentMatchesTab({
                         className={`rounded-2xl border bg-white/85 p-3 backdrop-blur-sm transition-colors dark:bg-slate-900/75 ${
                           series.isCompleted
                             ? 'border-emerald-300/80 dark:border-emerald-500/35'
-                            : leg1Poll
-                            ? 'border-emerald-300/90 dark:border-emerald-500/40'
                             : 'border-slate-200/80 dark:border-slate-800'
                         }`}
                       >
@@ -631,12 +391,6 @@ export default function TournamentMatchesTab({
                           <div className="mb-2 flex items-center justify-between text-[11px] text-slate-400">
                             <span className="font-semibold">Llave {matchOrder}</span>
                             <div className="flex items-center gap-1.5">
-                              {leg1Poll && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
-                                  <Target className="h-2.5 w-2.5" />
-                                  <span>Prode</span>
-                                </span>
-                              )}
                               {canEdit && <Pencil className="h-3 w-3" />}
                             </div>
                           </div>
@@ -702,17 +456,6 @@ export default function TournamentMatchesTab({
                             </p>
                           )}
                         </CardTag>
-
-                        {leg1Poll && (
-                          <div className="mt-2.5 border-t border-slate-100 pt-2 dark:border-slate-800">
-                            <ProdeTrendBar
-                              compact
-                              trend={leg1Poll.trend}
-                              nameA={player1?.name || 'A'}
-                              nameB={player2?.name || 'B'}
-                            />
-                          </div>
-                        )}
                       </div>
                     );
                   }
@@ -797,7 +540,6 @@ export default function TournamentMatchesTab({
                           const legHasScores =
                             legMatch.score_a !== null && legMatch.score_b !== null;
                           const legWinner = getSingleMatchWinner(legMatch);
-                          const legPoll = pollByMatchId.get(legMatch.id);
 
                           return (
                             <LegTag
@@ -818,9 +560,6 @@ export default function TournamentMatchesTab({
                             >
                               <span className="inline-flex items-center gap-1 font-semibold text-slate-600 dark:text-slate-300">
                                 <span>{legMatch.leg === 1 ? 'Ida' : 'Vuelta'}</span>
-                                {legPoll && (
-                                  <Target className="h-3 w-3 text-emerald-500" />
-                                )}
                               </span>
                               <span className="font-mono font-bold text-slate-800 tabular-nums dark:text-slate-100">
                                 {legMatch.status === 'pending'
@@ -1369,9 +1108,9 @@ export default function TournamentMatchesTab({
                 return (
                   <div
                     key={g.groupName}
-                    className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white/80 shadow-2xs dark:border-slate-800 dark:bg-slate-900/60"
+                    className="border-y border-slate-200/80 dark:border-white/[0.08] classic:border-[#1E4638]/25"
                   >
-                    <div className="flex items-center justify-between border-b border-slate-200/80 bg-slate-50/90 px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900/90">
+                    <div className="flex items-center justify-between border-b border-slate-200/80 py-2 dark:border-white/[0.08] classic:border-[#1E4638]/20">
                       <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
                         {g.groupName}
                       </h3>
@@ -1661,9 +1400,9 @@ export default function TournamentMatchesTab({
                     duration: 0.22,
                     delay: Math.min(groupIdx * 0.04, 0.3),
                   }}
-                  className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white/80 shadow-2xs backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/60"
+                  className="border-y border-slate-200/80 dark:border-white/[0.08] classic:border-[#1E4638]/25"
                 >
-                  <div className="flex items-center justify-between border-b border-slate-200/80 bg-slate-50/90 px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900/90">
+                  <div className="flex items-center justify-between border-b border-slate-200/80 py-2 dark:border-white/[0.08] classic:border-[#1E4638]/20">
                     <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                       {group.roundName}
                     </h3>

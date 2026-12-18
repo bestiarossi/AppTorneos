@@ -18,7 +18,6 @@ export default function ShareCardModal({
   isOpen,
   tournament,
   summary,
-  prodeLeader = null,
   onClose,
 }) {
   const toast = useToast();
@@ -37,7 +36,6 @@ export default function ShareCardModal({
     generateTournamentShareCard({
       tournament,
       summary,
-      prodeLeader,
       theme: cardTheme,
     })
       .then((blob) => {
@@ -60,7 +58,7 @@ export default function ShareCardModal({
     return () => {
       active = false;
     };
-  }, [isOpen, tournament, summary, prodeLeader, cardTheme]);
+  }, [isOpen, tournament, summary, cardTheme]);
 
   useEffect(() => {
     return () => {

@@ -20,13 +20,13 @@ import {
   Plus,
   Radio,
   RefreshCw,
+  Settings,
   Share2,
   Shield,
   ShieldCheck,
   Sparkles,
   Swords,
   Table2,
-  Target,
   Trash2,
   Unlink,
   User,
@@ -72,7 +72,6 @@ import LiveTeamDrawModal from './LiveTeamDrawModal';
 import MatchResultModal from './MatchResultModal';
 import PlayerBadges from './PlayerBadges';
 import PotSetsModal from './PotSetsModal';
-import PredictionsTab from './PredictionsTab';
 import { TournamentViewSkeleton } from './Skeletons';
 import TeamManagerPanel from './TeamManagerPanel';
 import { useToast } from './ToastProvider';
@@ -118,10 +117,6 @@ export default function TournamentView({
   const [matches, setMatches] = useState([]);
   const [eliminations, setEliminations] = useState([]);
 
-  const [prodePolls, setProdePolls] = useState([]);
-  const [prodeVotes, setProdeVotes] = useState([]);
-  const [prodeLoading, setProdeLoading] = useState(true);
-
   const [customMatchdays, setCustomMatchdays] = useState([]);
   const [subtournaments, setSubtournaments] = useState([]);
   const [subEntries, setSubEntries] = useState([]);
@@ -143,7 +138,7 @@ export default function TournamentView({
   const [savingTeams, setSavingTeams] = useState(false);
   const [liveDrawState, setLiveDrawState] = useState(null);
   const [spectatorDrawOpen, setSpectatorDrawOpen] = useState(false);
-  const [mobileHeaderExpanded, setMobileHeaderExpanded] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
   const [mobileParticipantsExpanded, setMobileParticipantsExpanded] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedInviteLink, setCopiedInviteLink] = useState(false);
@@ -200,37 +195,6 @@ export default function TournamentView({
     match: null,
     siblingLeg: null,
   });
-
-  const refreshProdeData = useCallback(async () => {
-    if (!supabase || !tournamentId) return;
-    try {
-      const { data: pollRows, error: pollErr } = await supabase
-        .from('prediction_polls')
-        .select('*')
-        .eq('tournament_id', tournamentId)
-        .order('created_at', { ascending: false });
-
-      if (pollErr) throw pollErr;
-      const list = pollRows || [];
-      setProdePolls(list);
-
-      if (list.length > 0) {
-        const { data: voteRows, error: voteErr } = await supabase
-          .from('prediction_votes')
-          .select('*')
-          .in(
-            'poll_id',
-            list.map((p) => p.id)
-          );
-        if (voteErr) throw voteErr;
-        setProdeVotes(voteRows || []);
-      } else {
-        setProdeVotes([]);
-      }
-    } finally {
-      setProdeLoading(false);
-    }
-  }, [tournamentId]);
 
   const fetchPotsOnly = useCallback(async (tId) => {
     const { data: potSetsData, error: potErr } = await supabase
@@ -417,7 +381,6 @@ export default function TournamentView({
 
   const loadTournamentData = useCallback(async () => {
     setLoading(true);
-    setProdeLoading(true);
     setError('');
 
     try {
@@ -461,7 +424,7 @@ export default function TournamentView({
       if (tData.format === 'custom') {
         setMatches([]);
         setEliminations([]);
-        await Promise.all([fetchCustomData(tData, mData.role), refreshProdeData()]);
+        await fetchCustomData(tData, mData.role);
       } else {
         const [matchesRes, eliminationsRes] = await Promise.all([
           supabase
@@ -492,14 +455,13 @@ export default function TournamentView({
         setSubPlayerStats([]);
 
         if (tData.config?.is_team_based) {
-          await Promise.all([fetchPotsOnly(tData.id), refreshProdeData()]);
+          await fetchPotsOnly(tData.id);
           if (!Array.isArray(tData.config?.teams) || tData.config.teams.length === 0) {
             setActiveTab('teams');
           }
         } else {
           setPotSets([]);
           setPotAssignments([]);
-          await refreshProdeData();
         }
       }
     } catch (err) {
@@ -507,12 +469,12 @@ export default function TournamentView({
     } finally {
       setLoading(false);
     }
-  }, [tournamentId, user.id, fetchCustomData, fetchPotsOnly, refreshProdeData]);
+  }, [tournamentId, user.id, fetchCustomData, fetchPotsOnly]);
 
   useEffect(() => {
     setSelectedSubtournamentId(null);
     setIsPotModalOpen(false);
-    setMobileHeaderExpanded(false);
+    setShareModalOpen(false);
     setSpectatorDrawOpen(false);
     setLiveDrawState(null);
     setStatsSubTab('summary');
@@ -639,35 +601,12 @@ export default function TournamentView({
           }
         }
       )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'prediction_polls',
-          filter: `tournament_id=eq.${tournamentId}`,
-        },
-        () => {
-          refreshProdeData();
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'prediction_votes',
-        },
-        () => {
-          refreshProdeData();
-        }
-      )
       .subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [tournamentId, refreshParticipantsAndMembers, refreshProdeData]);
+  }, [tournamentId, refreshParticipantsAndMembers]);
 
   const enrichedParticipants = useMemo(
     () =>
@@ -785,8 +724,6 @@ export default function TournamentView({
         subEntries,
         subEntryMembers,
         subMatches,
-        prodePolls,
-        prodeVotes,
       }),
     [
       tournament,
@@ -798,8 +735,6 @@ export default function TournamentView({
       subEntries,
       subEntryMembers,
       subMatches,
-      prodePolls,
-      prodeVotes,
     ]
   );
 
@@ -911,14 +846,11 @@ export default function TournamentView({
   const refreshCustomDataSilently = useCallback(async () => {
     if (!tournament || !membership) return;
     if (tournament.format === 'custom') {
-      await Promise.all([
-        fetchCustomData(tournament, membership.role),
-        refreshProdeData(),
-      ]);
+      await fetchCustomData(tournament, membership.role);
     } else if (tournament.config?.is_team_based) {
       await fetchPotsOnly(tournament.id);
     }
-  }, [tournament, membership, fetchCustomData, fetchPotsOnly, refreshProdeData]);
+  }, [tournament, membership, fetchCustomData, fetchPotsOnly]);
 
   async function refreshMatchesOnly() {
     const { data, error: fetchError } = await supabase
@@ -1209,7 +1141,6 @@ export default function TournamentView({
 
     const latest = await refreshMatchesOnly();
     await syncKnockoutProgression(latest);
-    await refreshProdeData();
     toast.success('Resultado guardado');
   }
 
@@ -1242,7 +1173,6 @@ export default function TournamentView({
 
     const latest = await refreshMatchesOnly();
     await syncKnockoutProgression(latest);
-    await refreshProdeData();
     toast.info('Resultado reiniciado');
   }
 
@@ -1835,53 +1765,33 @@ export default function TournamentView({
     );
   }
 
-  const formatMeta = getFormatMeta(tournament.format);
-  const roleMeta = getRoleMeta(membership.role);
   const sportTheme = getTournamentTheme(tournament.config);
-  const configItems = getConfigSummaryItems(tournament.format, tournament.config);
-  const activeTabMeta =
-    activeTab === 'predictions'
-      ? { id: 'predictions', label: 'Prode', shortLabel: 'Prode', icon: Target }
-      : mainTabs.find((t) => t.id === activeTab) || mainTabs[0];
-  const ActiveTabIcon = activeTabMeta.icon;
-  const openPollsCount = prodePolls.filter((p) => p.status === 'open').length;
-  const showMobileDetails = mobileHeaderExpanded || isEditingTournament;
   const liveDraw = liveDrawState || tournament?.config?.live_draw || null;
 
   return (
     <>
-      <main className="mx-auto max-w-6xl px-4 py-4 pb-28 sm:px-6 sm:py-6 md:pb-8">
-        <div className="mb-3 flex items-center justify-between gap-2">
+      <main className="mx-auto max-w-6xl px-3 py-3 pb-24 sm:px-6 sm:py-5 md:pb-8">
+        <div className="mb-2.5 flex items-center justify-between gap-2">
           <motion.button
             type="button"
             whileTap={{ scale: 0.97 }}
             onClick={onBack}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-extrabold tracking-wider text-slate-600 uppercase transition hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white classic:text-[#1E4638] classic:hover:bg-[#EFE2CC]"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-2 py-1 text-xs font-extrabold tracking-wider text-slate-600 uppercase transition hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white classic:text-[#1E4638] classic:hover:bg-[#EFE2CC]"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Mis torneos</span>
           </motion.button>
 
-          {/* Acceso dedicado al Prode */}
+          {/* Botón compacto de Compartir e Invitar */}
           <motion.button
             type="button"
             whileTap={{ scale: 0.96 }}
-            onClick={() =>
-              setActiveTab(activeTab === 'predictions' ? 'standings' : 'predictions')
-            }
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-extrabold tracking-wider uppercase transition ${
-              activeTab === 'predictions'
-                ? 'border-emerald-500 bg-emerald-600 text-white shadow-sm dark:border-[#CCFF00] dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#D46F4D] classic:text-[#FBF5E8]'
-                : 'border-slate-200/90 bg-white/85 text-slate-700 hover:border-emerald-400 dark:border-white/[0.1] dark:bg-[#141923] dark:text-slate-200 dark:hover:border-[#CCFF00]/50 classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8] classic:text-[#1E4638]'
-            }`}
+            onClick={() => setShareModalOpen(true)}
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/85 px-2.5 py-1 text-[11px] font-extrabold tracking-wider text-slate-700 uppercase transition hover:border-emerald-400 hover:text-emerald-700 dark:border-white/[0.1] dark:bg-[#141923] dark:text-slate-200 dark:hover:border-[#CCFF00]/50 dark:hover:text-[#CCFF00] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8] classic:text-[#1E4638]"
+            title="Compartir e invitar al torneo"
           >
-            <Target className="h-3.5 w-3.5" />
-            <span>Prode</span>
-            {openPollsCount > 0 && (
-              <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-500 px-1 font-mono text-[10px] font-black text-white tabular-nums dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#1E4638] classic:text-[#FBF5E8]">
-                {openPollsCount}
-              </span>
-            )}
+            <Share2 className="h-3.5 w-3.5" />
+            <span>Invitar</span>
           </motion.button>
         </div>
 
@@ -1895,7 +1805,7 @@ export default function TournamentView({
               exit={{ opacity: 0, y: -8, scale: 0.98 }}
               whileTap={{ scale: 0.985 }}
               onClick={() => setSpectatorDrawOpen(true)}
-              className="mb-4 flex w-full items-center justify-between gap-3 rounded-2xl border border-rose-400/50 bg-gradient-to-r from-rose-600 via-rose-500 to-orange-500 px-4 py-3 text-left text-white shadow-lg shadow-rose-600/25 dark:border-[#CCFF00]/60 dark:from-[#141923] dark:via-[#141923] dark:to-[#1a2410] dark:shadow-[0_0_24px_-6px_rgba(204,255,0,0.35)] classic:border-2 classic:border-[#1E4638] classic:from-[#D46F4D] classic:to-[#C45D3B] classic:shadow-[3px_3px_0_#1E4638]"
+              className="mb-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-rose-400/50 bg-gradient-to-r from-rose-600 via-rose-500 to-orange-500 px-4 py-3 text-left text-white shadow-lg shadow-rose-600/25 dark:border-[#CCFF00]/60 dark:from-[#141923] dark:via-[#141923] dark:to-[#1a2410] dark:shadow-[0_0_24px_-6px_rgba(204,255,0,0.35)] classic:border-2 classic:border-[#1E4638] classic:from-[#D46F4D] classic:to-[#C45D3B] classic:shadow-[3px_3px_0_#1E4638]"
             >
               <div className="flex min-w-0 items-center gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/20 dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#FBF5E8] classic:text-[#D46F4D]">
@@ -1926,7 +1836,7 @@ export default function TournamentView({
               initial={{ opacity: 0, y: -6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
-              className="mb-4 flex items-center gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200"
+              className="mb-3 flex items-center gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200"
             >
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>{error}</span>
@@ -1934,555 +1844,284 @@ export default function TournamentView({
           )}
         </AnimatePresence>
 
-        {/* Encabezado del Torneo */}
-        <motion.section
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, ease: 'easeOut' }}
-          className="glass-card relative mb-5 overflow-hidden rounded-2xl p-4 sm:p-5 lg:mb-6 lg:p-6"
-        >
-          <div
-            className={`pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r ${sportTheme.cardRibbon}`}
-          />
-          <div
-            className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${sportTheme.heroGradient} classic:opacity-40`}
-          />
-
-          {!isEditingTournament && (
-            <div className="relative flex items-center justify-between gap-3 lg:hidden">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span className="text-xl leading-none" aria-hidden="true">
-                  {sportTheme.emoji}
-                </span>
-                <h1 className="truncate text-lg font-black tracking-tight text-slate-900 uppercase sm:text-xl dark:text-white classic:text-[#1E4638]">
-                  {tournament.name}
-                </h1>
-              </div>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.95 }}
-                onClick={() => setMobileHeaderExpanded((prev) => !prev)}
-                aria-expanded={mobileHeaderExpanded}
-                className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl border border-slate-200/90 bg-white/85 px-2.5 py-1.5 text-[11px] font-extrabold tracking-wider text-slate-700 uppercase transition hover:bg-white dark:border-white/[0.1] dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10 classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC] classic:text-[#1E4638]"
-              >
-                <span>{mobileHeaderExpanded ? 'Ocultar' : 'Info'}</span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                    mobileHeaderExpanded ? 'rotate-180' : ''
-                  }`}
-                />
-              </motion.button>
-            </div>
-          )}
-
-          <div
-            className={`relative flex-col gap-5 lg:flex lg:flex-row lg:items-start lg:justify-between ${
-              showMobileDetails
-                ? 'mt-4 flex border-t border-slate-200/70 pt-4 dark:border-white/[0.06] classic:border-[#1E4638]/15 lg:mt-0 lg:border-t-0 lg:pt-0'
-                : 'hidden'
-            }`}
-          >
-            <div className="flex-1">
-              <div className="mb-2.5 flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold uppercase ${roleMeta.badgeClass}`}
-                >
-                  {membership.role === 'owner' ? (
-                    <Crown className="h-3 w-3" />
-                  ) : membership.role === 'admin' ? (
-                    <ShieldCheck className="h-3 w-3" />
-                  ) : (
-                    <User className="h-3 w-3" />
-                  )}
-                  <span>{roleMeta.fullLabel}</span>
-                </span>
-
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${sportTheme.badgeClass}`}
-                >
-                  <span>{sportTheme.emoji}</span>
-                  <span>{sportTheme.label}</span>
-                </span>
-
-                <span
-                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${formatMeta.badgeClass}`}
-                >
-                  {formatMeta.label}
-                </span>
-
-                {isTeamBasedTournament && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 dark:border-indigo-400/30 dark:bg-indigo-500/15 dark:text-indigo-300">
-                    <Users className="h-3 w-3" />
-                    <span>Por Equipos</span>
-                  </span>
-                )}
-
-                {tournament.created_at && (
-                  <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 classic:text-[#4C6B5E]">
-                    Creado el {formatShortDate(tournament.created_at)}
-                  </span>
-                )}
-              </div>
-
-              <AnimatePresence mode="wait">
-                {isAdmin && isEditingTournament ? (
-                  <motion.form
-                    key="edit-form"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.18 }}
-                    onSubmit={handleSaveTournamentEdit}
-                    className="mt-3 space-y-3 rounded-2xl border border-slate-200 bg-slate-50/90 p-4 dark:border-white/[0.08] dark:bg-[#0B0E14]/90 classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]"
-                  >
-                    <div>
-                      <label className="mb-1 block text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400 classic:text-[#315E4E]">
-                        Nombre del torneo
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={80}
-                        value={editTournamentName}
-                        onChange={(e) => setEditTournamentName(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-base font-bold text-slate-900 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 focus:outline-none sm:text-sm dark:border-white/[0.08] dark:bg-[#141923] dark:text-white dark:focus:border-[#CCFF00]"
-                      />
-                    </div>
-
-                    <div>
-                      <span className="mb-1.5 block text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400 classic:text-[#315E4E]">
-                        Deporte / Temática
-                      </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {TOURNAMENT_SPORT_LIST.map((sp) => (
-                          <button
-                            key={sp.id}
-                            type="button"
-                            onClick={() => setEditSport(sp.id)}
-                            className={`inline-flex min-h-[40px] items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
-                              editSport === sp.id
-                                ? 'border-emerald-500 bg-emerald-500/15 text-emerald-800 dark:border-[#CCFF00] dark:bg-[#CCFF00]/15 dark:text-[#CCFF00] classic:border-[#1E4638] classic:bg-[#1E4638] classic:text-[#FBF5E8]'
-                                : 'border-slate-200 bg-white text-slate-600 dark:border-white/[0.08] dark:bg-[#141923] dark:text-slate-300'
-                            }`}
-                          >
-                            <span>{sp.emoji}</span>
-                            <span>{sp.label}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {tournament.format === 'league' && (
-                      <div className="flex flex-wrap gap-3">
-                        <label className="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 dark:border-white/[0.08] dark:bg-[#141923] dark:text-slate-200">
-                          <input
-                            type="checkbox"
-                            checked={editHomeAndAway}
-                            onChange={(e) => setEditHomeAndAway(e.target.checked)}
-                            className="h-4 w-4 rounded border-slate-300 text-emerald-600"
-                          />
-                          <span>Ida y vuelta</span>
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={99}
-                          value={editRounds}
-                          onChange={(e) => setEditRounds(e.target.value)}
-                          placeholder="Jornadas (opcional)"
-                          className="w-44 rounded-xl border border-slate-200 bg-white px-3 py-2 text-base text-slate-900 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/[0.08] dark:bg-[#141923] dark:text-white"
-                        />
-                      </div>
-                    )}
-
-                    {tournament.format === 'knockout' && (
-                      <div className="flex flex-wrap gap-3">
-                        <label className="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 dark:border-white/[0.08] dark:bg-[#141923] dark:text-slate-200">
-                          <input
-                            type="checkbox"
-                            checked={editHomeAndAway}
-                            onChange={(e) => setEditHomeAndAway(e.target.checked)}
-                            className="h-4 w-4 rounded border-slate-300 text-emerald-600"
-                          />
-                          <span>Cruces ida y vuelta</span>
-                        </label>
-                        <label className="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 dark:border-white/[0.08] dark:bg-[#141923] dark:text-slate-200">
-                          <input
-                            type="checkbox"
-                            checked={editThirdPlace}
-                            onChange={(e) => setEditThirdPlace(e.target.checked)}
-                            className="h-4 w-4 rounded border-slate-300 text-emerald-600"
-                          />
-                          <span>Con 3.º puesto</span>
-                        </label>
-                      </div>
-                    )}
-
-                    {tournament.format === 'last_standing' && (
-                      <div className="flex flex-wrap gap-3">
-                        <input
-                          type="number"
-                          min={1}
-                          max={10}
-                          value={editInitialLives}
-                          onChange={(e) => setEditInitialLives(e.target.value)}
-                          placeholder="Vidas iniciales"
-                          className="w-36 rounded-xl border border-slate-200 bg-white px-3 py-2 text-base text-slate-900 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/[0.08] dark:bg-[#141923] dark:text-white"
-                        />
-                        <input
-                          type="number"
-                          min={1}
-                          max={99}
-                          value={editRounds}
-                          onChange={(e) => setEditRounds(e.target.value)}
-                          placeholder="Máx. jornadas"
-                          className="w-40 rounded-xl border border-slate-200 bg-white px-3 py-2 text-base text-slate-900 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/[0.08] dark:bg-[#141923] dark:text-white"
-                        />
-                      </div>
-                    )}
-
-                    {tournament.format === 'custom' && (
-                      <div className="flex flex-wrap gap-3">
-                        <input
-                          type="number"
-                          min={1}
-                          max={99}
-                          value={editRounds}
-                          onChange={(e) => setEditRounds(e.target.value)}
-                          placeholder="Jornadas"
-                          className="w-32 rounded-xl border border-slate-200 bg-white px-3 py-2 text-base text-slate-900 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/[0.08] dark:bg-[#141923] dark:text-white"
-                        />
-                        <input
-                          type="text"
-                          maxLength={80}
-                          value={editNotes}
-                          onChange={(e) => setEditNotes(e.target.value)}
-                          placeholder="Regla o nota"
-                          className="min-w-[200px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-base text-slate-900 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/[0.08] dark:bg-[#141923] dark:text-white"
-                        />
-                      </div>
-                    )}
-
-                    <label className="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 dark:border-white/[0.08] dark:bg-[#141923] dark:text-slate-200">
-                      <input
-                        type="checkbox"
-                        checked={editAllowSelfJoin}
-                        onChange={(e) => setEditAllowSelfJoin(e.target.checked)}
-                        className="h-4 w-4 rounded border-slate-300 text-emerald-600"
-                      />
-                      <span>Permitir que nuevos invitados se anoten solos como participantes</span>
-                    </label>
-
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <motion.button
-                        whileTap={{ scale: 0.96 }}
-                        type="submit"
-                        disabled={savingTournament}
-                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold tracking-wider text-white uppercase shadow-sm hover:bg-emerald-700 disabled:opacity-60 dark:bg-[#CCFF00] dark:text-[#0B0E14] dark:hover:bg-[#d9ff33] classic:border-2 classic:border-[#1E4638] classic:bg-[#D46F4D] classic:text-[#FBF5E8]"
-                      >
-                        {savingTournament && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                        <span>Guardar cambios</span>
-                      </motion.button>
-                      <button
-                        type="button"
-                        onClick={() => setIsEditingTournament(false)}
-                        disabled={savingTournament}
-                        className="min-h-[42px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-white/[0.08] dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10"
-                      >
-                        Cancelar
-                      </button>
-                    </div>
-                  </motion.form>
-                ) : (
-                  <motion.div
-                    key="title-view"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                  >
-                    <div className="flex flex-wrap items-center gap-3">
-                      <h1 className="hidden text-2xl font-black tracking-tight text-slate-900 uppercase sm:text-3xl lg:block dark:text-white classic:text-[#1E4638]">
-                        {tournament.name}
-                      </h1>
-
-                      {isAdmin && (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <motion.button
-                            whileTap={{ scale: 0.95 }}
-                            type="button"
-                            onClick={openTournamentEdit}
-                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white/80 px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 dark:border-white/[0.08] dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10 classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC] classic:text-[#1E4638]"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                            <span>Editar</span>
-                          </motion.button>
-
-                          {isOwner &&
-                            (!confirmDeleteTournament ? (
-                              <motion.button
-                                whileTap={{ scale: 0.95 }}
-                                type="button"
-                                onClick={() => setConfirmDeleteTournament(true)}
-                                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white/80 px-3 py-1.5 text-xs font-bold text-rose-600 transition hover:border-rose-200 hover:bg-rose-50 dark:border-white/[0.08] dark:bg-white/5 dark:text-rose-400 dark:hover:bg-rose-500/15"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                                <span>Eliminar</span>
-                              </motion.button>
-                            ) : (
-                              <motion.div
-                                initial={{ opacity: 0, scale: 0.95 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                className="flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 p-1.5 dark:border-rose-500/35 dark:bg-rose-500/15"
-                              >
-                                <span className="px-1.5 text-xs font-bold text-rose-700 dark:text-rose-200">
-                                  ¿Eliminar torneo?
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={handleDeleteTournament}
-                                  disabled={deletingTournament}
-                                  className="min-h-[36px] rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-60"
-                                >
-                                  {deletingTournament ? 'Eliminando...' : 'Sí, eliminar'}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteTournament(false)}
-                                  disabled={deletingTournament}
-                                  className="min-h-[36px] rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:bg-white/10 dark:text-slate-200"
-                                >
-                                  No
-                                </button>
-                              </motion.div>
-                            ))}
-                        </div>
-                      )}
-                      {!isOwner &&
-                        (!confirmLeaveTournament ? (
-                          <motion.button
-                            whileTap={{ scale: 0.95 }}
-                            type="button"
-                            onClick={() => setConfirmLeaveTournament(true)}
-                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white/80 px-3 py-1.5 text-xs font-bold text-rose-600 transition hover:border-rose-200 hover:bg-rose-50 dark:border-white/[0.08] dark:bg-white/5 dark:text-rose-400 dark:hover:bg-rose-500/15"
-                          >
-                            <Unlink className="h-3.5 w-3.5" />
-                            <span>Abandonar torneo</span>
-                          </motion.button>
-                        ) : (
-                          <motion.div
-                            initial={{ opacity: 0, scale: 0.95 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            className="flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 p-1.5 dark:border-rose-500/35 dark:bg-rose-500/15"
-                          >
-                            <span className="px-1.5 text-xs font-bold text-rose-700 dark:text-rose-200">
-                              ¿Salir del torneo?
-                            </span>
-                            <button
-                              type="button"
-                              onClick={handleLeaveTournament}
-                              disabled={leavingTournament}
-                              className="min-h-[36px] rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-60"
-                            >
-                              {leavingTournament ? 'Saliendo...' : 'Sí, salir'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmLeaveTournament(false)}
-                              disabled={leavingTournament}
-                              className="min-h-[36px] rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:bg-white/10 dark:text-slate-200"
-                            >
-                              No
-                            </button>
-                          </motion.div>
-                        ))}
-                    </div>
-
-                    {configItems.length > 0 && (
-                      <div className="mt-3 flex flex-wrap gap-1.5">
-                        {configItems.map((item, index) => (
-                          <span
-                            key={index}
-                            className="rounded-lg border border-slate-200/70 bg-slate-100/80 px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:border-white/[0.06] dark:bg-white/[0.05] dark:text-slate-300 classic:border-[#1E4638]/20 classic:bg-[#EFE2CC] classic:text-[#1E4638]"
-                          >
-                            {item}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    {crownedChampion && (
-                      <div className="podium-gold mt-3.5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5">
-                        <div className="flex items-center gap-2.5">
-                          <Avatar
-                            name={crownedChampion.name}
-                            url={resolveParticipantAvatar(crownedChampion)}
-                            size="sm"
-                            highlight
-                          />
-                          <div>
-                            <p className="text-[10px] font-extrabold tracking-wider text-amber-800 uppercase dark:text-amber-300 classic:text-[#7D5310]">
-                              🏆 Campeón Oficial
-                            </p>
-                            <p className="text-sm font-black text-slate-900 dark:text-white classic:text-[#1E4638]">
-                              {crownedChampion.name}
-                            </p>
-                          </div>
-                        </div>
-
-                        <motion.button
-                          whileTap={{ scale: 0.94 }}
-                          type="button"
-                          onClick={triggerChampionConfetti}
-                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-amber-500/20 px-3 py-1.5 text-xs font-extrabold text-amber-900 transition hover:bg-amber-500/30 dark:text-amber-200 classic:border classic:border-[#1E4638] classic:bg-[#1E4638] classic:text-[#FBF5E8]"
-                        >
-                          <PartyPopper className="h-3.5 w-3.5" />
-                          <span>Celebrar</span>
-                        </motion.button>
-                      </div>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            <div className="flex shrink-0 flex-col gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/85 p-3.5 backdrop-blur-sm sm:min-w-[270px] dark:border-white/[0.08] dark:bg-[#0B0E14]/85 classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-extrabold tracking-wider text-slate-500 uppercase dark:text-slate-400 classic:text-[#315E4E]">
-                  Invitación al torneo
-                </span>
-                {isAdmin && (
-                  <motion.button
-                    whileTap={{ scale: 0.94 }}
-                    type="button"
-                    disabled={regeneratingCode}
-                    onClick={handleRegenerateInviteCode}
-                    title="Regenerar código de invitación"
-                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-800 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white classic:text-[#1E4638]"
-                  >
-                    <RefreshCw
-                      className={`h-3.5 w-3.5 ${regeneratingCode ? 'animate-spin' : ''}`}
-                    />
-                    <span>Regenerar</span>
-                  </motion.button>
-                )}
-              </div>
-
-              <div className="flex items-center justify-between gap-3">
-                <span className="font-mono text-lg font-extrabold tracking-widest text-slate-900 tabular-nums dark:text-[#CCFF00] classic:text-[#1E4638]">
-                  {tournament.invite_code}
-                </span>
-                <motion.button
-                  whileTap={{ scale: 0.94 }}
-                  type="button"
-                  onClick={handleCopyInviteCode}
-                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                    copiedCode
-                      ? 'bg-emerald-600 text-white shadow-sm dark:bg-[#CCFF00] dark:text-[#0B0E14]'
-                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/[0.1] dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10 classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8] classic:text-[#1E4638]'
-                  }`}
-                >
-                  {copiedCode ? (
-                    <>
-                      <Check className="h-3.5 w-3.5" />
-                      <span>¡Copiado!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      <span>Código</span>
-                    </>
-                  )}
-                </motion.button>
-              </div>
-
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                type="button"
-                onClick={handleCopyInviteLink}
-                className={`inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs font-extrabold tracking-wider uppercase transition ${
-                  copiedInviteLink
-                    ? 'bg-emerald-600 text-white shadow-sm dark:bg-[#CCFF00] dark:text-[#0B0E14]'
-                    : 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-[#CCFF00]/30 dark:bg-[#CCFF00]/12 dark:text-[#CCFF00] dark:hover:bg-[#CCFF00]/20 classic:border-2 classic:border-[#1E4638] classic:bg-[#D46F4D] classic:text-[#FBF5E8] classic:shadow-[2px_2px_0_#1E4638]'
-                }`}
-              >
-                {copiedInviteLink ? (
-                  <>
-                    <Check className="h-4 w-4" />
-                    <span>¡Link copiado!</span>
-                  </>
-                ) : (
-                  <>
-                    <Share2 className="h-4 w-4" />
-                    <span>Invitar con link</span>
-                  </>
-                )}
-              </motion.button>
-            </div>
+        {/* Título limpio del Torneo (sin panel ni tarjeta) */}
+        <div className="mb-3 flex items-center justify-between gap-2 sm:mb-4">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="text-xl leading-none sm:text-2xl" aria-hidden="true">
+              {sportTheme.emoji}
+            </span>
+            <h1 className="truncate text-xl font-black tracking-tight text-slate-900 uppercase sm:text-2xl dark:text-white classic:text-[#1E4638]">
+              {tournament.name}
+            </h1>
           </div>
-        </motion.section>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <motion.section
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.28, delay: 0.05 }}
-            className="lg:col-span-8"
-          >
-            <div className="glass-card overflow-hidden rounded-2xl">
-              {/* Tabs escritorio */}
-              <div className="relative hidden overflow-x-auto border-b border-slate-200/80 px-2 pt-2 md:flex dark:border-white/[0.08] classic:border-[#1E4638]/20">
-                {mainTabs.map((tab) => {
-                  const Icon = tab.icon;
-                  const isActive = activeTab === tab.id;
-                  return (
+          {isAdmin && !isEditingTournament && (
+            <button
+              type="button"
+              onClick={openTournamentEdit}
+              title="Editar torneo"
+              aria-label="Editar torneo"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white classic:text-[#4C6B5E] classic:hover:bg-[#EFE2CC]"
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        {/* Formulario inline de edición (solo visible si el admin abre Configuración) */}
+        <AnimatePresence>
+          {isAdmin && isEditingTournament && (
+            <motion.form
+              key="edit-form"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18 }}
+              onSubmit={handleSaveTournamentEdit}
+              className="mb-4 space-y-3 rounded-2xl border border-slate-200 bg-slate-50/90 p-4 dark:border-white/[0.08] dark:bg-[#141923] classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]"
+            >
+              <div>
+                <label className="mb-1 block text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400 classic:text-[#315E4E]">
+                  Nombre del torneo
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={80}
+                  value={editTournamentName}
+                  onChange={(e) => setEditTournamentName(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-base font-bold text-slate-900 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 focus:outline-none sm:text-sm dark:border-white/[0.08] dark:bg-[#0B0E14] dark:text-white dark:focus:border-[#CCFF00]"
+                />
+              </div>
+
+              <div>
+                <span className="mb-1.5 block text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400 classic:text-[#315E4E]">
+                  Deporte / Temática
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {TOURNAMENT_SPORT_LIST.map((sp) => (
                     <button
-                      key={tab.id}
+                      key={sp.id}
                       type="button"
-                      onClick={() => setActiveTab(tab.id)}
-                      className={`relative inline-flex min-h-[44px] shrink-0 items-center gap-1.5 px-3.5 py-3 text-xs font-extrabold tracking-wider uppercase transition ${
-                        isActive
-                          ? 'text-emerald-700 dark:text-[#CCFF00] classic:text-[#1E4638]'
-                          : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white classic:text-[#4C6B5E] classic:hover:text-[#1E4638]'
+                      onClick={() => setEditSport(sp.id)}
+                      className={`inline-flex min-h-[38px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold transition ${
+                        editSport === sp.id
+                          ? 'border-emerald-500 bg-emerald-500/15 text-emerald-800 dark:border-[#CCFF00] dark:bg-[#CCFF00]/15 dark:text-[#CCFF00] classic:border-[#1E4638] classic:bg-[#1E4638] classic:text-[#FBF5E8]'
+                          : 'border-slate-200 bg-white text-slate-600 dark:border-white/[0.08] dark:bg-[#0B0E14] dark:text-slate-300'
                       }`}
                     >
-                      <Icon className="relative z-10 h-4 w-4" />
-                      <span className="relative z-10">{tab.label}</span>
-
-                      {isActive && (
-                        <motion.div
-                          layoutId="tournament-active-tab-pill"
-                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                          className="absolute inset-x-1 top-1 bottom-0 rounded-t-xl border-b-2 border-emerald-500 bg-emerald-500/10 dark:border-[#CCFF00] dark:bg-[#CCFF00]/10 classic:border-[#D46F4D] classic:bg-[#EFE2CC]"
-                        />
-                      )}
+                      <span>{sp.emoji}</span>
+                      <span>{sp.label}</span>
                     </button>
-                  );
-                })}
-              </div>
-
-              {/* Barra compacta de sección activa en móvil */}
-              <div className="flex items-center justify-between border-b border-slate-200/80 px-4 py-2.5 md:hidden dark:border-white/[0.08] classic:border-[#1E4638]/20 classic:bg-[#EFE2CC]/60">
-                <div className="flex items-center gap-2">
-                  <ActiveTabIcon className="h-4 w-4 text-emerald-600 dark:text-[#CCFF00] classic:text-[#D46F4D]" />
-                  <span className="text-xs font-extrabold tracking-wider text-slate-900 uppercase dark:text-white classic:text-[#1E4638]">
-                    {activeTabMeta.label}
-                  </span>
+                  ))}
                 </div>
-                <span className="text-[10px] font-bold tracking-wider text-slate-400 uppercase classic:text-[#4C6B5E]">
-                  Menú abajo
-                </span>
               </div>
 
-              <div className="p-4 sm:p-5">
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={activeTab}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.18, ease: 'easeOut' }}
+              {tournament.format === 'league' && (
+                <div className="flex flex-wrap gap-3">
+                  <label className="flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-white/[0.08] dark:bg-[#0B0E14] dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={editHomeAndAway}
+                      onChange={(e) => setEditHomeAndAway(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-emerald-600"
+                    />
+                    <span>Ida y vuelta</span>
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    value={editRounds}
+                    onChange={(e) => setEditRounds(e.target.value)}
+                    placeholder="Jornadas (opcional)"
+                    className="w-44 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-base text-slate-900 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/[0.08] dark:bg-[#0B0E14] dark:text-white"
+                  />
+                </div>
+              )}
+
+              {tournament.format === 'knockout' && (
+                <div className="flex flex-wrap gap-3">
+                  <label className="flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-white/[0.08] dark:bg-[#0B0E14] dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={editHomeAndAway}
+                      onChange={(e) => setEditHomeAndAway(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-emerald-600"
+                    />
+                    <span>Cruces ida y vuelta</span>
+                  </label>
+                  <label className="flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-white/[0.08] dark:bg-[#0B0E14] dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={editThirdPlace}
+                      onChange={(e) => setEditThirdPlace(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-emerald-600"
+                    />
+                    <span>Con 3.º puesto</span>
+                  </label>
+                </div>
+              )}
+
+              {tournament.format === 'last_standing' && (
+                <div className="flex flex-wrap gap-3">
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={editInitialLives}
+                    onChange={(e) => setEditInitialLives(e.target.value)}
+                    placeholder="Vidas iniciales"
+                    className="w-36 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-base text-slate-900 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/[0.08] dark:bg-[#0B0E14] dark:text-white"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    value={editRounds}
+                    onChange={(e) => setEditRounds(e.target.value)}
+                    placeholder="Máx. jornadas"
+                    className="w-40 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-base text-slate-900 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/[0.08] dark:bg-[#0B0E14] dark:text-white"
+                  />
+                </div>
+              )}
+
+              {tournament.format === 'custom' && (
+                <div className="flex flex-wrap gap-3">
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    value={editRounds}
+                    onChange={(e) => setEditRounds(e.target.value)}
+                    placeholder="Jornadas"
+                    className="w-32 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-base text-slate-900 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/[0.08] dark:bg-[#0B0E14] dark:text-white"
+                  />
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={editNotes}
+                    onChange={(e) => setEditNotes(e.target.value)}
+                    placeholder="Regla o nota"
+                    className="min-w-[200px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-base text-slate-900 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/[0.08] dark:bg-[#0B0E14] dark:text-white"
+                  />
+                </div>
+              )}
+
+              <label className="flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-white/[0.08] dark:bg-[#0B0E14] dark:text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={editAllowSelfJoin}
+                  onChange={(e) => setEditAllowSelfJoin(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-emerald-600"
+                />
+                <span>Permitir que nuevos invitados se anoten solos como participantes</span>
+              </label>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <motion.button
+                    whileTap={{ scale: 0.96 }}
+                    type="submit"
+                    disabled={savingTournament}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold tracking-wider text-white uppercase shadow-sm hover:bg-emerald-700 disabled:opacity-60 dark:bg-[#CCFF00] dark:text-[#0B0E14] dark:hover:bg-[#d9ff33] classic:border-2 classic:border-[#1E4638] classic:bg-[#D46F4D] classic:text-[#FBF5E8]"
                   >
+                    {savingTournament && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    <span>Guardar</span>
+                  </motion.button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditingTournament(false);
+                      setConfirmDeleteTournament(false);
+                    }}
+                    disabled={savingTournament}
+                    className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-white/[0.08] dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+
+                {isOwner &&
+                  (!confirmDeleteTournament ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteTournament(true)}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-600 transition hover:bg-rose-100 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Eliminar torneo</span>
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 p-1.5 dark:border-rose-500/35 dark:bg-rose-500/15">
+                      <span className="px-1.5 text-xs font-bold text-rose-700 dark:text-rose-200">
+                        ¿Eliminar?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleDeleteTournament}
+                        disabled={deletingTournament}
+                        className="min-h-[34px] rounded-lg bg-rose-600 px-3 py-1 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-60"
+                      >
+                        {deletingTournament ? 'Eliminando...' : 'Sí'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteTournament(false)}
+                        disabled={deletingTournament}
+                        className="min-h-[34px] rounded-lg bg-white px-3 py-1 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:bg-white/10 dark:text-slate-200"
+                      >
+                        No
+                      </button>
+                    </div>
+                  ))}
+              </div>
+            </motion.form>
+          )}
+        </AnimatePresence>
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <section className="lg:col-span-8">
+            {/* Tabs escritorio */}
+            <div className="relative mb-4 hidden overflow-x-auto border-b border-slate-200/80 md:flex dark:border-white/[0.08] classic:border-[#1E4638]/20">
+              {mainTabs.map((tab) => {
+                const Icon = tab.icon;
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`relative inline-flex min-h-[42px] shrink-0 items-center gap-1.5 px-3.5 py-2.5 text-xs font-extrabold tracking-wider uppercase transition ${
+                      isActive
+                        ? 'text-emerald-700 dark:text-[#CCFF00] classic:text-[#1E4638]'
+                        : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white classic:text-[#4C6B5E] classic:hover:text-[#1E4638]'
+                    }`}
+                  >
+                    <Icon className="relative z-10 h-4 w-4" />
+                    <span className="relative z-10">{tab.label}</span>
+
+                    {isActive && (
+                      <motion.div
+                        layoutId="tournament-active-tab-pill"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className="absolute inset-x-1 top-1 bottom-0 rounded-t-xl border-b-2 border-emerald-500 bg-emerald-500/10 dark:border-[#CCFF00] dark:bg-[#CCFF00]/10 classic:border-[#D46F4D] classic:bg-[#EFE2CC]"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div>
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeTab}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.16, ease: 'easeOut' }}
+                >
                     {activeTab === 'standings' &&
                       (tournament.format === 'custom' ? (
                         <CustomStandingsTab
@@ -2551,9 +2190,6 @@ export default function TournamentView({
                           onEliminateParticipant={handleEliminateParticipant}
                           onRevertElimination={handleRevertElimination}
                           onResetAllEliminations={handleResetAllEliminations}
-                          prodePolls={prodePolls}
-                          prodeVotes={prodeVotes}
-                          onOpenProde={() => setActiveTab('predictions')}
                         />
                       ))}
 
@@ -2594,26 +2230,6 @@ export default function TournamentView({
                         isAdmin={isAdmin}
                         currentUserId={user.id}
                         onTournamentUpdated={(updated) => setTournament(updated)}
-                      />
-                    )}
-
-                    {activeTab === 'predictions' && (
-                      <PredictionsTab
-                        tournament={tournament}
-                        participants={enrichedParticipants}
-                        participantMap={participantMap}
-                        matches={matches}
-                        subtournaments={subtournaments}
-                        subEntries={subEntries}
-                        subEntryMembers={subEntryMembers}
-                        subMatches={subMatches}
-                        isAdmin={isAdmin}
-                        currentUserId={user.id}
-                        myLinkedParticipant={myLinkedParticipant}
-                        externalPolls={prodePolls}
-                        externalVotes={prodeVotes}
-                        externalLoading={prodeLoading}
-                        onRefreshExternal={refreshProdeData}
                       />
                     )}
 
@@ -2711,19 +2327,13 @@ export default function TournamentView({
                         )}
                       </div>
                     )}
-                  </motion.div>
-                </AnimatePresence>
-              </div>
+                </motion.div>
+              </AnimatePresence>
             </div>
-          </motion.section>
+          </section>
 
-          <motion.aside
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.28, delay: 0.1 }}
-            className="lg:col-span-4"
-          >
-            <div className="glass-card rounded-2xl p-5">
+          <aside className="border-t border-slate-200/80 pt-4 lg:col-span-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6 dark:border-white/[0.08] classic:border-[#1E4638]/20">
+            <div>
               <input
                 ref={participantAvatarInputRef}
                 type="file"
@@ -2833,7 +2443,7 @@ export default function TournamentView({
                       : 'El administrador todavía no agregó participantes al torneo.'}
                   </div>
                 ) : (
-                  <ul className="space-y-2">
+                  <ul className="divide-y divide-slate-200/70 dark:divide-white/[0.06] classic:divide-[#1E4638]/15">
                     <AnimatePresence initial={false}>
                       {enrichedParticipants.map((participant) => {
                         const isMine = participant.user_id === user.id;
@@ -2868,14 +2478,14 @@ export default function TournamentView({
                           <motion.li
                             layout
                             key={participant.id}
-                            initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                            exit={{ opacity: 0, scale: 0.94 }}
-                            transition={{ duration: 0.2 }}
-                            className={`rounded-xl border p-3 transition ${
+                            initial={{ opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0 }}
+                            transition={{ duration: 0.18 }}
+                            className={`px-1 py-2.5 transition ${
                               isMine
-                                ? 'border-emerald-300/80 bg-emerald-50/60 dark:border-[#CCFF00]/35 dark:bg-[#CCFF00]/[0.08] classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]'
-                                : 'border-slate-200/80 bg-white/70 hover:border-slate-300 dark:border-white/[0.07] dark:bg-white/[0.03] dark:hover:border-white/15 classic:border-[#1E4638]/20 classic:bg-[#FFFBF4]'
+                                ? 'bg-emerald-50/50 dark:bg-[#CCFF00]/[0.06] classic:bg-[#EFE2CC]/60'
+                                : ''
                             }`}
                           >
                             {isEditingThis ? (
@@ -3181,8 +2791,164 @@ export default function TournamentView({
                 )}
               </div>
             </div>
-          </motion.aside>
+          </aside>
         </div>
+
+        {/* Modal de Compartir e Invitar al Torneo */}
+        {typeof document !== 'undefined' &&
+          createPortal(
+            <AnimatePresence>
+              {shareModalOpen && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.16 }}
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) setShareModalOpen(false);
+                  }}
+                  className="fixed inset-0 z-[100] flex items-end justify-center bg-slate-950/60 p-4 backdrop-blur-sm sm:items-center"
+                >
+                  <motion.div
+                    initial={{ opacity: 0, y: 20, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 12, scale: 0.96 }}
+                    transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                    className="glass-card w-full max-w-sm rounded-3xl p-5 shadow-2xl"
+                  >
+                    <div className="mb-4 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Share2 className="h-4 w-4 text-emerald-600 dark:text-[#CCFF00] classic:text-[#D46F4D]" />
+                        <h2 className="text-sm font-black tracking-wider text-slate-900 uppercase dark:text-white classic:text-[#1E4638]">
+                          Invitar al torneo
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShareModalOpen(false)}
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white"
+                        aria-label="Cerrar"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
+                          Código de invitación
+                        </span>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            disabled={regeneratingCode}
+                            onClick={handleRegenerateInviteCode}
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-800 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
+                          >
+                            <RefreshCw
+                              className={`h-3 w-3 ${regeneratingCode ? 'animate-spin' : ''}`}
+                            />
+                            <span>Regenerar</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/90 px-3.5 py-2.5 dark:border-white/[0.08] dark:bg-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]">
+                        <span className="font-mono text-lg font-extrabold tracking-widest text-slate-900 tabular-nums dark:text-[#CCFF00] classic:text-[#1E4638]">
+                          {tournament.invite_code}
+                        </span>
+                        <motion.button
+                          whileTap={{ scale: 0.94 }}
+                          type="button"
+                          onClick={handleCopyInviteCode}
+                          className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                            copiedCode
+                              ? 'bg-emerald-600 text-white dark:bg-[#CCFF00] dark:text-[#0B0E14]'
+                              : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/[0.1] dark:bg-white/5 dark:text-slate-200 classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8] classic:text-[#1E4638]'
+                          }`}
+                        >
+                          {copiedCode ? (
+                            <>
+                              <Check className="h-3.5 w-3.5" />
+                              <span>¡Copiado!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              <span>Copiar</span>
+                            </>
+                          )}
+                        </motion.button>
+                      </div>
+
+                      <motion.button
+                        whileTap={{ scale: 0.97 }}
+                        type="button"
+                        onClick={handleCopyInviteLink}
+                        className={`inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold tracking-wider uppercase transition ${
+                          copiedInviteLink
+                            ? 'bg-emerald-600 text-white shadow-sm dark:bg-[#CCFF00] dark:text-[#0B0E14]'
+                            : 'bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:border-2 classic:border-[#1E4638] classic:bg-[#D46F4D] classic:text-[#FBF5E8] classic:shadow-[2px_2px_0_#1E4638]'
+                        }`}
+                      >
+                        {copiedInviteLink ? (
+                          <>
+                            <Check className="h-4 w-4" />
+                            <span>¡Link copiado!</span>
+                          </>
+                        ) : (
+                          <>
+                            <Share2 className="h-4 w-4" />
+                            <span>Compartir link de invitación</span>
+                          </>
+                        )}
+                      </motion.button>
+
+                      {!isOwner && (
+                        <div className="border-t border-slate-200/80 pt-3 dark:border-white/[0.08]">
+                          {!confirmLeaveTournament ? (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmLeaveTournament(true)}
+                              className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-600 transition hover:bg-rose-100 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300"
+                            >
+                              <Unlink className="h-3.5 w-3.5" />
+                              <span>Abandonar torneo</span>
+                            </button>
+                          ) : (
+                            <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 p-2 dark:border-rose-500/35 dark:bg-rose-500/15">
+                              <span className="px-1 text-xs font-bold text-rose-700 dark:text-rose-200">
+                                ¿Salir del torneo?
+                              </span>
+                              <div className="flex gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={handleLeaveTournament}
+                                  disabled={leavingTournament}
+                                  className="min-h-[34px] rounded-lg bg-rose-600 px-3 py-1 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-60"
+                                >
+                                  {leavingTournament ? 'Saliendo...' : 'Sí'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmLeaveTournament(false)}
+                                  disabled={leavingTournament}
+                                  className="min-h-[34px] rounded-lg bg-white px-3 py-1 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:bg-white/10 dark:text-slate-200"
+                                >
+                                  No
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>,
+            document.body
+          )}
 
         <MatchResultModal
           categoryName={tournament.config?.sport || tournament.name}

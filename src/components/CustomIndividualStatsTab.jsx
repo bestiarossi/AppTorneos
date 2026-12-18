@@ -197,17 +197,17 @@ export default function CustomIndividualStatsTab({
             </div>
           </div>
 
-          {/* Una tabla grande por cada estadística activa en esta categoría */}
+          {/* Una tabla por cada estadística activa en esta categoría (sin tarjeta envolvente) */}
           <div className="space-y-5">
             {cat.tables.map(({ statId, meta, rows }) => (
               <div
                 key={`${cat.key}-${statId}`}
-                className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs dark:border-white/[0.08] dark:bg-[#141923] classic:border-2 classic:border-[#1E4638] classic:bg-[#FBF5E8]"
+                className="border-y border-slate-200/80 dark:border-white/[0.08] classic:border-[#1E4638]/25"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/85 px-4 py-3 dark:border-white/[0.08] dark:bg-[#0B0E14]/70 classic:border-b-2 classic:border-[#1E4638] classic:bg-[#EFE2CC]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 py-2.5 dark:border-white/[0.08] classic:border-[#1E4638]/20">
                   <div className="flex items-center gap-2">
-                    <span className="text-lg leading-none">{meta.emoji}</span>
-                    <h3 className="text-sm font-black tracking-tight text-slate-900 uppercase dark:text-white classic:text-[#1E4638]">
+                    <span className="text-base leading-none">{meta.emoji}</span>
+                    <h3 className="text-xs font-black tracking-tight text-slate-900 uppercase sm:text-sm dark:text-white classic:text-[#1E4638]">
                       {meta.tableTitle} — {cat.name}
                     </h3>
                   </div>
@@ -222,11 +222,11 @@ export default function CustomIndividualStatsTab({
                 </div>
 
                 {rows.length === 0 ? (
-                  <p className="px-4 py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                  <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
                     Todavía no hay registros de {meta.label.toLowerCase()} cargados en esta categoría.
                   </p>
                 ) : (
-                  <div className="divide-y divide-slate-100 dark:divide-white/[0.06] classic:divide-[#1E4638]/15">
+                  <div className="divide-y divide-slate-200/60 dark:divide-white/[0.06] classic:divide-[#1E4638]/15">
                     {rows.map((item, idx) => {
                       const rowExpandId = `${cat.key}|${statId}|${item.playerKey}`;
                       const isExpanded = expandedKey === rowExpandId;

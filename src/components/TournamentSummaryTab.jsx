@@ -199,7 +199,6 @@ export default function TournamentSummaryTab({
   isOwner = false,
   isTournamentFinished = false,
   onTournamentUpdated,
-  prodeLeader = null,
 }) {
   const toast = useToast();
   const [copiedSummary, setCopiedSummary] = useState(false);
@@ -924,7 +923,6 @@ export default function TournamentSummaryTab({
         isOpen={isShareCardOpen}
         tournament={tournament}
         summary={summary}
-        prodeLeader={prodeLeader}
         onClose={() => setIsShareCardOpen(false)}
       />
 

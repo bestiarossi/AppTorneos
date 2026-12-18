@@ -1,5 +1,4 @@
 import { computeCustomGeneralStandings } from './customTournamentEngine';
-import { computeProdeLeaderboard } from './predictionsEngine';
 import { computeTournamentSummary } from './statsEngine';
 import {
   computeGroupStageStandings,
@@ -22,8 +21,6 @@ export function computeTournamentBadges({
   subEntries = [],
   subEntryMembers = [],
   subMatches = [],
-  prodePolls = [],
-  prodeVotes = [],
 }) {
   const badgesMap = new Map();
   if (!tournament || participants.length === 0) return badgesMap;
@@ -101,32 +98,7 @@ export function computeTournamentBadges({
     });
   }
 
-  // 2. Rey del Prode
-  if (prodePolls.length > 0 && prodeVotes.length > 0) {
-    const prodeRows = computeProdeLeaderboard({
-      participants,
-      polls: prodePolls,
-      votes: prodeVotes,
-      matches,
-      subMatches,
-      subtournaments,
-      subEntries,
-      participantMap,
-      subEntryMembers,
-    });
-    if (prodeRows[0]?.points > 0) {
-      addBadge(prodeRows[0].participant.id, {
-        id: 'prode_king',
-        emoji: '🎯',
-        label: 'Rey Prode',
-        tooltip: `Líder del Prode (${prodeRows[0].points} pts)`,
-        className:
-          'border-violet-300/80 bg-violet-100/90 text-violet-900 dark:border-violet-500/40 dark:bg-violet-500/20 dark:text-violet-200',
-      });
-    }
-  }
-
-  // 3. Premios del motor de resumen (Racha, Goles, Paternidad, Cuchara)
+  // 2. Premios del motor de resumen (Racha, Goles, Paternidad, Cuchara)
   const summary = computeTournamentSummary({
     tournament,
     participants,
