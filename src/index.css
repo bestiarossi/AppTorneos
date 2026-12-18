@@ -189,24 +189,25 @@
   box-shadow: 0 10px 28px -14px rgba(19, 46, 37, 0.16), 0 1px 3px rgba(19, 46, 37, 0.05);
 }
 
-/* Animación circular suave al cambiar de tema (View Transitions API) */
+/* Animación circular suave al cambiar de tema (View Transitions API + WAAPI) */
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+  transition: none !important;
+}
+
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
 }
 
-::view-transition-new(root) {
-  animation: theme-ripple-reveal 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+::view-transition-old(root) {
+  z-index: 1;
 }
 
-@keyframes theme-ripple-reveal {
-  from {
-    clip-path: circle(0px at var(--theme-x, 85%) var(--theme-y, 32px));
-  }
-  to {
-    clip-path: circle(150vmax at var(--theme-x, 85%) var(--theme-y, 32px));
-  }
+::view-transition-new(root) {
+  z-index: 9999;
 }
 
 /* Sheen sutil para tarjetas del Dashboard */

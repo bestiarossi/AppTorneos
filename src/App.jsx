@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
@@ -90,21 +91,50 @@ export default function App() {
     const nextTheme = THEME_CYCLE[nextIdx];
 
     if (typeof document !== 'undefined') {
-      const x = event?.clientX ?? window.innerWidth - 64;
-      const y = event?.clientY ?? 32;
-      document.documentElement.style.setProperty('--theme-x', `${x}px`);
-      document.documentElement.style.setProperty('--theme-y', `${y}px`);
+      const rect = event?.currentTarget?.getBoundingClientRect?.();
+      const x = rect ? rect.left + rect.width / 2 : event?.clientX ?? window.innerWidth - 64;
+      const y = rect ? rect.top + rect.height / 2 : event?.clientY ?? 32;
+      const endRadius = Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y)
+      );
 
       if (
         typeof document.startViewTransition === 'function' &&
         !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       ) {
-        document.startViewTransition(() => {
-          const root = document.documentElement;
+        const root = document.documentElement;
+        root.classList.add('theme-transitioning');
+
+        const transition = document.startViewTransition(() => {
           root.classList.remove('dark', 'classic');
           if (nextTheme === 'dark') root.classList.add('dark');
           else if (nextTheme === 'classic') root.classList.add('classic');
-          setTheme(nextTheme);
+          flushSync(() => {
+            setTheme(nextTheme);
+          });
+        });
+
+        transition.ready
+          .then(() => {
+            document.documentElement.animate(
+              {
+                clipPath: [
+                  `circle(0px at ${x}px ${y}px)`,
+                  `circle(${endRadius}px at ${x}px ${y}px)`,
+                ],
+              },
+              {
+                duration: 460,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                pseudoElement: '::view-transition-new(root)',
+              }
+            );
+          })
+          .catch(() => {});
+
+        transition.finished.finally(() => {
+          root.classList.remove('theme-transitioning');
         });
         return;
       }
