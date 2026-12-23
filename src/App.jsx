@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { flushSync } from 'react-dom';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
@@ -59,6 +59,7 @@ export default function App() {
   const [signingOut, setSigningOut] = useState(false);
   const [selectedTournamentId, setSelectedTournamentId] = useState(null);
   const [theme, setTheme] = useState(getInitialTheme);
+  const [themeRipple, setThemeRipple] = useState(null);
 
   const [pendingInviteCode, setPendingInviteCode] = useState(getInitialInviteCode);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
@@ -90,54 +91,38 @@ export default function App() {
     const nextIdx = (THEME_CYCLE.indexOf(theme) + 1) % THEME_CYCLE.length;
     const nextTheme = THEME_CYCLE[nextIdx];
 
-    if (typeof document !== 'undefined') {
+    if (
+      typeof window !== 'undefined' &&
+      !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
       const rect = event?.currentTarget?.getBoundingClientRect?.();
       const x = rect ? rect.left + rect.width / 2 : event?.clientX ?? window.innerWidth - 64;
       const y = rect ? rect.top + rect.height / 2 : event?.clientY ?? 32;
-      const endRadius = Math.hypot(
-        Math.max(x, window.innerWidth - x),
-        Math.max(y, window.innerHeight - y)
-      );
+      const maxDim = Math.max(window.innerWidth, window.innerHeight);
+      const color =
+        nextTheme === 'dark'
+          ? '#0B0E14'
+          : nextTheme === 'classic'
+          ? '#FAF7F0'
+          : '#F4F6FA';
 
-      if (
-        typeof document.startViewTransition === 'function' &&
-        !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-      ) {
-        const root = document.documentElement;
-        root.classList.add('theme-transitioning');
+      setThemeRipple({
+        id: Date.now(),
+        x,
+        y,
+        size: Math.ceil(maxDim * 2.4),
+        color,
+      });
 
-        const transition = document.startViewTransition(() => {
-          root.classList.remove('dark', 'classic');
-          if (nextTheme === 'dark') root.classList.add('dark');
-          else if (nextTheme === 'classic') root.classList.add('classic');
-          flushSync(() => {
-            setTheme(nextTheme);
-          });
-        });
+      // Cambiar el tema justo cuando la onda cubre la pantalla
+      window.setTimeout(() => {
+        setTheme(nextTheme);
+      }, 140);
 
-        transition.ready
-          .then(() => {
-            document.documentElement.animate(
-              {
-                clipPath: [
-                  `circle(0px at ${x}px ${y}px)`,
-                  `circle(${endRadius}px at ${x}px ${y}px)`,
-                ],
-              },
-              {
-                duration: 460,
-                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-                pseudoElement: '::view-transition-new(root)',
-              }
-            );
-          })
-          .catch(() => {});
-
-        transition.finished.finally(() => {
-          root.classList.remove('theme-transitioning');
-        });
-        return;
-      }
+      window.setTimeout(() => {
+        setThemeRipple(null);
+      }, 480);
+      return;
     }
 
     setTheme(nextTheme);
@@ -471,6 +456,42 @@ export default function App() {
             )}
           </div>
         </div>
+
+        {/* Onda circular GPU 60fps al cambiar de tema (compatible 100% con celular) */}
+        {typeof document !== 'undefined' &&
+          createPortal(
+            <AnimatePresence>
+              {themeRipple && (
+                <motion.div
+                  key={themeRipple.id}
+                  initial={{ scale: 0, opacity: 0.92 }}
+                  animate={{ scale: 1, opacity: [0.92, 0.96, 0] }}
+                  exit={{ opacity: 0 }}
+                  transition={{
+                    scale: { duration: 0.34, ease: [0.22, 1, 0.36, 1] },
+                    opacity: {
+                      duration: 0.46,
+                      times: [0, 0.45, 1],
+                      ease: 'easeOut',
+                    },
+                  }}
+                  style={{
+                    position: 'fixed',
+                    left: themeRipple.x - themeRipple.size / 2,
+                    top: themeRipple.y - themeRipple.size / 2,
+                    width: themeRipple.size,
+                    height: themeRipple.size,
+                    borderRadius: '9999px',
+                    backgroundColor: themeRipple.color,
+                    pointerEvents: 'none',
+                    zIndex: 9999,
+                    willChange: 'transform, opacity',
+                  }}
+                />
+              )}
+            </AnimatePresence>,
+            document.body
+          )}
       </ToastProvider>
     </MotionConfig>
   );

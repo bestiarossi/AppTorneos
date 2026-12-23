@@ -599,7 +599,7 @@ export default function TournamentScorersTab({
             return (
               <div
                 key={statId}
-                className="border-y border-slate-200/80 dark:border-white/[0.08] classic:border-[#184234]/16"
+                className="classic-table-surface border-y border-slate-200/80 dark:border-white/[0.08] classic:border-[#184234]/16"
               >
                 {/* Header de la tabla individual */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 py-2.5 dark:border-white/[0.08] classic:border-[#184234]/15">

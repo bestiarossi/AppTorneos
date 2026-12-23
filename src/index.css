@@ -189,28 +189,7 @@
   box-shadow: 0 10px 28px -14px rgba(19, 46, 37, 0.16), 0 1px 3px rgba(19, 46, 37, 0.05);
 }
 
-/* Animación circular suave al cambiar de tema (View Transitions API + WAAPI) */
-html.theme-transitioning *,
-html.theme-transitioning *::before,
-html.theme-transitioning *::after {
-  transition: none !important;
-}
-
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-
-::view-transition-old(root) {
-  z-index: 1;
-}
-
-::view-transition-new(root) {
-  z-index: 9999;
-}
-
-/* Sheen sutil para tarjetas del Dashboard */
+/* Sheen sutil para elementos destacados */
 @keyframes card-sheen {
   0% {
     transform: translateX(-120%) skewX(-20deg);
@@ -675,6 +654,22 @@ html.theme-transitioning *::after {
 
   .classic .border-rose-200 {
     border-color: rgba(190, 48, 56, 0.28);
+  }
+
+  /* Fondo blanco translúcido para todas las tablas en Modo Clásico */
+  .classic table,
+  .classic .classic-table-surface {
+    background-color: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+
+  .classic table thead tr {
+    background-color: rgba(255, 255, 255, 0.88);
+  }
+
+  .classic table tbody tr:hover {
+    background-color: rgba(24, 66, 52, 0.045);
   }
 
   .classic .text-rose-600,

@@ -474,7 +474,7 @@ export default function CustomMatchdaysTab({
                 </div>
               )}
 
-              {/* Lista de subtorneos (tarjetas) de la jornada activa */}
+              {/* Lista moderna full-width de subtorneos de la jornada activa (sin tarjetas) */}
               <div>
                 {mdSubs.length === 0 ? (
                   <div className="border-y border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-500 dark:border-white/10 dark:text-slate-400">
@@ -485,7 +485,7 @@ export default function CustomMatchdaysTab({
                       : `Sin subtorneos cargados en ${activeMatchday.name}.`}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="-mx-3 divide-y divide-slate-200/80 border-y border-slate-200/80 sm:mx-0 dark:divide-white/[0.07] dark:border-white/[0.08] classic:divide-[#184234]/12 classic:border-[#184234]/15">
                     {mdSubs.map((sub) => {
                       const formatMeta = getSubtournamentFormatMeta(sub.format);
                       const subCategory = getSubtournamentCategory(sub);
@@ -497,32 +497,42 @@ export default function CustomMatchdaysTab({
                         ? entries.find((e) => e.final_rank === 1)
                         : null;
 
+                      const statusBarClass = isDone
+                        ? 'bg-emerald-500 dark:bg-[#CCFF00] classic:bg-[#184234]'
+                        : needsTeamSetup
+                        ? 'bg-amber-400 classic:bg-[#C68B2C]'
+                        : 'bg-sky-500 dark:bg-blue-400 classic:bg-[#C85A38]';
+
                       return (
                         <button
                           key={sub.id}
                           type="button"
                           onClick={() => onSelectSubtournament(sub.id)}
-                          className="group flex min-h-[124px] flex-col justify-between rounded-2xl border border-slate-200 bg-white/85 p-4 text-left shadow-2xs transition hover:border-emerald-400 hover:bg-white hover:shadow-md dark:border-white/[0.08] dark:bg-[#141923] dark:hover:border-[#CCFF00]/60 classic:border classic:border-[#184234]/18 classic:bg-[#FFFDF8] classic:shadow-[0_6px_18px_-10px_rgba(20,52,41,0.18)] classic:hover:border-[#C85A38]"
+                          className="group relative flex w-full items-center justify-between gap-3 bg-white/60 px-4 py-3.5 text-left transition-colors hover:bg-white active:bg-slate-50 sm:px-5 sm:py-4 dark:bg-white/[0.02] dark:hover:bg-white/[0.05] classic:bg-white/65 classic:hover:bg-white/95"
                         >
-                          <div>
-                            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-1.5">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span
-                                  className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${formatMeta.badgeClass}`}
-                                >
-                                  {formatMeta.label}
-                                </span>
+                          {/* Indicador lateral de estado */}
+                          <span
+                            aria-hidden="true"
+                            className={`absolute inset-y-0 left-0 w-1 transition-all duration-200 group-hover:w-1.5 ${statusBarClass}`}
+                          />
 
-                                {subCategory && (
-                                  <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300">
-                                    <Tag className="h-2.5 w-2.5" />
-                                    <span>{subCategory}</span>
-                                  </span>
-                                )}
-                              </div>
+                          <div className="min-w-0 flex-1 pl-1">
+                            <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${formatMeta.badgeClass}`}
+                              >
+                                {formatMeta.label}
+                              </span>
+
+                              {subCategory && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300">
+                                  <Tag className="h-2.5 w-2.5" />
+                                  <span>{subCategory}</span>
+                                </span>
+                              )}
 
                               <span
-                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
                                   isDone
                                     ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
                                     : needsTeamSetup
@@ -541,37 +551,39 @@ export default function CustomMatchdaysTab({
                               </span>
                             </div>
 
-                            <h4 className="text-base font-black text-slate-900 transition-colors group-hover:text-emerald-700 dark:text-white dark:group-hover:text-[#CCFF00] classic:text-[#1E4638]">
+                            <h4 className="truncate text-base font-black tracking-tight text-slate-900 transition-colors group-hover:text-emerald-700 sm:text-lg dark:text-white dark:group-hover:text-[#CCFF00] classic:text-[#132E25] classic:group-hover:text-[#C85A38]">
                               {sub.name}
                             </h4>
 
-                            {winnerEntry && (
-                              <p className="mt-1.5 flex items-center gap-1 text-xs font-bold text-amber-700 dark:text-amber-300">
-                                <Trophy className="h-3.5 w-3.5" />
+                            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 classic:text-[#425E53]">
+                              <span className="inline-flex items-center gap-1 font-semibold">
+                                <Users className="h-3.5 w-3.5 text-slate-400" />
                                 <span>
-                                  1.º {winnerEntry.entry_name} (+
-                                  {winnerEntry.points_awarded} pts)
+                                  {needsTeamSetup
+                                    ? 'Falta sortear equipos'
+                                    : `${entries.length} ${
+                                        isTeamBased ? 'equipos' : 'jugadores'
+                                      }`}
                                 </span>
-                              </p>
-                            )}
+                              </span>
+
+                              {winnerEntry && (
+                                <span className="inline-flex items-center gap-1 font-bold text-amber-700 dark:text-amber-300 classic:text-[#7A4F0D]">
+                                  <Trophy className="h-3.5 w-3.5" />
+                                  <span>
+                                    1.º {winnerEntry.entry_name} (+
+                                    {winnerEntry.points_awarded} pts)
+                                  </span>
+                                </span>
+                              )}
+                            </div>
                           </div>
 
-                          <div className="mt-4 flex items-center justify-between border-t border-slate-200/70 pt-2.5 text-xs text-slate-500 dark:border-white/[0.06] dark:text-slate-400">
-                            <span className="inline-flex items-center gap-1.5 font-semibold">
-                              <Users className="h-3.5 w-3.5 text-slate-400" />
-                              <span>
-                                {needsTeamSetup
-                                  ? 'Falta sortear equipos'
-                                  : `${entries.length} ${
-                                      isTeamBased ? 'equipos' : 'jugadores'
-                                    }`}
-                              </span>
+                          <div className="flex shrink-0 items-center gap-0.5 text-emerald-600 dark:text-[#CCFF00] classic:text-[#C85A38]">
+                            <span className="hidden text-xs font-extrabold uppercase sm:inline">
+                              Abrir
                             </span>
-
-                            <span className="inline-flex items-center gap-0.5 font-extrabold text-emerald-600 dark:text-[#CCFF00] classic:text-[#D46F4D]">
-                              <span>Abrir</span>
-                              <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                            </span>
+                            <ChevronRight className="h-5 w-5 transition-transform duration-200 group-hover:translate-x-1" />
                           </div>
                         </button>
                       );
