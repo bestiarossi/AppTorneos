@@ -35,7 +35,8 @@ export default function Navbar({
     () => (typeof window !== 'undefined' ? window.__deferredPwaPrompt || null : null)
   );
   const [isStandalone, setIsStandalone] = useState(false);
-  const [isIosSafari, setIsIosSafari] = useState(false);
+  const [isIosDevice, setIsIosDevice] = useState(false);
+  const [isIosChrome, setIsIosChrome] = useState(false);
   const [showIosGuide, setShowIosGuide] = useState(false);
 
   const [soundSettings, setSoundSettings] = useState(getSoundSettings);
@@ -59,9 +60,12 @@ export default function Navbar({
     checkStandalone();
 
     const ua = window.navigator.userAgent || '';
-    const isIos = /iPhone|iPad|iPod/i.test(ua);
-    const isSafari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS/i.test(ua);
-    setIsIosSafari(isIos && isSafari);
+    const isIos =
+      /iPhone|iPad|iPod/i.test(ua) ||
+      (window.navigator.platform === 'MacIntel' &&
+        window.navigator.maxTouchPoints > 1);
+    setIsIosDevice(isIos);
+    setIsIosChrome(isIos && /CriOS/i.test(ua));
 
     function handleBeforeInstallPrompt(e) {
       e.preventDefault();
@@ -103,13 +107,13 @@ export default function Navbar({
       return;
     }
 
-    if (isIosSafari) {
+    if (isIosDevice) {
       setShowIosGuide(true);
     }
   }
 
   const canShowInstallButton =
-    !isStandalone && (Boolean(deferredPrompt) || isIosSafari);
+    !isStandalone && (Boolean(deferredPrompt) || isIosDevice);
 
   const displayName =
     profile?.display_name || user?.email?.split('@')[0] || 'Mi perfil';
@@ -325,7 +329,9 @@ export default function Navbar({
                         1
                       </span>
                       <span>
-                        En la barra de Safari, toca el botón{' '}
+                        {isIosChrome
+                          ? 'En la barra superior de Chrome, tocá el botón '
+                          : 'En la barra de tu navegador, tocá el botón '}
                         <strong className="inline-flex items-center gap-1 font-bold text-slate-900 dark:text-white classic:text-[#1E4638]">
                           <Share className="h-3.5 w-3.5 text-sky-500 dark:text-[#2563EB] classic:text-[#D46F4D]" />
                           Compartir

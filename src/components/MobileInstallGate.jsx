@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
   CheckCircle2,
@@ -19,6 +19,8 @@ function detectDeviceInfo() {
       isMobile: false,
       isStandalone: false,
       isIos: false,
+      isIosChrome: false,
+      isIosSafari: false,
       isInAppBrowser: false,
     };
   }
@@ -34,6 +36,9 @@ function detectDeviceInfo() {
     /iPhone|iPad|iPod/i.test(ua) ||
     (window.navigator.platform === 'MacIntel' &&
       window.navigator.maxTouchPoints > 1);
+  const isIosChrome = isIos && /CriOS/i.test(ua);
+  const isIosSafari =
+    isIos && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
   const isAndroid = /Android/i.test(ua);
   const isCoarseSmall =
     window.matchMedia?.('(max-width: 768px) and (pointer: coarse)')?.matches ||
@@ -45,7 +50,14 @@ function detectDeviceInfo() {
       ua
     );
 
-  return { isMobile, isStandalone, isIos, isInAppBrowser };
+  return {
+    isMobile,
+    isStandalone,
+    isIos,
+    isIosChrome,
+    isIosSafari,
+    isInAppBrowser,
+  };
 }
 
 export function shouldShowMobileInstallGate() {
@@ -71,7 +83,7 @@ export default function MobileInstallGate({
   );
   const [installing, setInstalling] = useState(false);
   const [installed, setInstalled] = useState(false);
-  const [showManualSteps, setShowManualSteps] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -114,25 +126,27 @@ export default function MobileInstallGate({
 
   async function handleInstallClick() {
     const promptEvent = deferredPrompt || window.__deferredPwaPrompt;
-    if (!promptEvent) {
-      setShowManualSteps(true);
+    if (promptEvent) {
+      setInstalling(true);
+      try {
+        promptEvent.prompt();
+        const choice = await promptEvent.userChoice;
+        if (choice?.outcome === 'accepted') {
+          window.__deferredPwaPrompt = null;
+          setDeferredPrompt(null);
+          setInstalled(true);
+        }
+      } catch {
+        setShowGuide(true);
+      } finally {
+        setInstalling(false);
+      }
       return;
     }
 
-    setInstalling(true);
-    try {
-      promptEvent.prompt();
-      const choice = await promptEvent.userChoice;
-      if (choice?.outcome === 'accepted') {
-        window.__deferredPwaPrompt = null;
-        setDeferredPrompt(null);
-        setInstalled(true);
-      }
-    } catch {
-      setShowManualSteps(true);
-    } finally {
-      setInstalling(false);
-    }
+    // En iOS (Chrome/Safari/otros) o navegadores Android sin prompt automático,
+    // desplegamos los pasos exactos para ese navegador.
+    setShowGuide(true);
   }
 
   function handleDismiss() {
@@ -143,6 +157,16 @@ export default function MobileInstallGate({
     }
     onContinueInBrowser?.();
   }
+
+  const iosShareHint = device.isIosChrome
+    ? 'Tocá el ícono Compartir en la barra superior de Chrome (arriba a la izquierda o derecha).'
+    : device.isIosSafari
+    ? 'Tocá el botón Compartir en la barra inferior de Safari.'
+    : 'Tocá el botón Compartir en la barra de tu navegador.';
+
+  const iosAddLabel = device.isIosChrome
+    ? '"Agregar a la pantalla principal"'
+    : '"Agregar a inicio"';
 
   return (
     <div className="relative flex min-h-[100dvh] w-full flex-col justify-between overflow-x-hidden px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
@@ -227,12 +251,12 @@ export default function MobileInstallGate({
         </motion.div>
       </div>
 
-      {/* Bloque principal de instalación según dispositivo */}
+      {/* Botón principal SIEMPRE visible en cualquier navegador (iPhone o Android) */}
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.22 }}
-        className="mx-auto my-6 w-full max-w-sm space-y-4"
+        className="mx-auto my-6 w-full max-w-sm space-y-3.5"
       >
         {installed ? (
           <div className="flex flex-col items-center gap-2 rounded-3xl border border-emerald-300 bg-emerald-50 p-6 text-center dark:border-emerald-500/40 dark:bg-emerald-500/15">
@@ -244,82 +268,8 @@ export default function MobileInstallGate({
               Ya podés abrirla desde tu pantalla de inicio.
             </p>
           </div>
-        ) : device.isInAppBrowser ? (
-          <div className="rounded-3xl border border-amber-300/80 bg-white/95 p-5 shadow-xl dark:border-amber-500/35 dark:bg-[#141923] classic:border-[#C85A38]/35 classic:bg-[#FFFDF8]">
-            <div className="mb-2.5 flex items-center gap-2 text-amber-700 dark:text-amber-300 classic:text-[#C85A38]">
-              <ExternalLink className="h-5 w-5 shrink-0" />
-              <h2 className="text-sm font-black uppercase tracking-wide">
-                Abrila en tu navegador
-              </h2>
-            </div>
-            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 classic:text-[#3B574C]">
-              Abriste el link desde el navegador interno de una app (como
-              WhatsApp o Instagram). Para poder instalarla:
-            </p>
-            <ol className="mt-3 space-y-2 text-xs font-semibold text-slate-800 dark:text-slate-100 classic:text-[#132E25]">
-              <li className="flex items-start gap-2.5">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-[11px] font-black text-white dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#184234] classic:text-[#FFFDF8]">
-                  1
-                </span>
-                <span>
-                  Tocá los <strong>3 puntos (⋮)</strong> o el ícono de navegador
-                  en la esquina de la pantalla.
-                </span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-[11px] font-black text-white dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#184234] classic:text-[#FFFDF8]">
-                  2
-                </span>
-                <span>
-                  Elegí{' '}
-                  <strong>
-                    {device.isIos ? 'Abrir en Safari' : 'Abrir en Chrome'}
-                  </strong>
-                  .
-                </span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-[11px] font-black text-white dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#184234] classic:text-[#FFFDF8]">
-                  3
-                </span>
-                <span>¡Listo! Desde ahí la instalás en 1 toque.</span>
-              </li>
-            </ol>
-          </div>
-        ) : device.isIos ? (
-          <div className="rounded-3xl border border-slate-200/90 bg-white/95 p-5 shadow-xl dark:border-white/12 dark:bg-[#141923] classic:border-[#184234]/20 classic:bg-[#FFFDF8]">
-            <p className="mb-3.5 text-center text-xs font-black tracking-wide text-emerald-700 uppercase dark:text-[#CCFF00] classic:text-[#C85A38]">
-              Instalación rápida en iPhone / iPad
-            </p>
-            <ol className="space-y-3 text-sm font-semibold text-slate-800 dark:text-slate-100 classic:text-[#132E25]">
-              <li className="flex items-center gap-3 rounded-2xl bg-slate-50 px-3.5 py-2.5 dark:bg-white/[0.04] classic:bg-[#184234]/[0.06]">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
-                  <Share className="h-4 w-4" />
-                </span>
-                <span className="text-xs leading-snug">
-                  1. Tocá el botón <strong>Compartir</strong> abajo en Safari.
-                </span>
-              </li>
-              <li className="flex items-center gap-3 rounded-2xl bg-slate-50 px-3.5 py-2.5 dark:bg-white/[0.04] classic:bg-[#184234]/[0.06]">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-[#CCFF00]/20 dark:text-[#CCFF00] classic:bg-[#C85A38]/15 classic:text-[#C85A38]">
-                  <PlusSquare className="h-4 w-4" />
-                </span>
-                <span className="text-xs leading-snug">
-                  2. Bajá y tocá <strong>&quot;Agregar a inicio&quot;</strong>.
-                </span>
-              </li>
-              <li className="flex items-center gap-3 rounded-2xl bg-slate-50 px-3.5 py-2.5 dark:bg-white/[0.04] classic:bg-[#184234]/[0.06]">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
-                  <CheckCircle2 className="h-4 w-4" />
-                </span>
-                <span className="text-xs leading-snug">
-                  3. Tocá <strong>&quot;Agregar&quot;</strong> y abrí AppTorneos desde tu inicio.
-                </span>
-              </li>
-            </ol>
-          </div>
         ) : (
-          <div className="space-y-3">
+          <>
             <button
               type="button"
               disabled={installing}
@@ -332,20 +282,89 @@ export default function MobileInstallGate({
               </span>
             </button>
 
-            {(showManualSteps || !deferredPrompt) && (
-              <div className="rounded-2xl border border-slate-200/90 bg-white/90 p-4 text-left shadow-sm dark:border-white/10 dark:bg-[#141923] classic:border-[#184234]/18 classic:bg-[#FFFDF8]">
-                <p className="mb-2 flex items-center gap-1.5 text-[11px] font-black tracking-wide text-slate-500 uppercase dark:text-slate-400 classic:text-[#446055]">
-                  <MoreVertical className="h-3.5 w-3.5" />
-                  <span>Si no se abrió el aviso automático:</span>
-                </p>
-                <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 classic:text-[#2F4B40]">
-                  Tocá el menú <strong>⋮</strong> arriba a la derecha de Chrome y
-                  elegí <strong>&quot;Instalar aplicación&quot;</strong> o{' '}
-                  <strong>&quot;Agregar a la pantalla principal&quot;</strong>.
-                </p>
-              </div>
-            )}
-          </div>
+            <AnimatePresence>
+              {showGuide && (
+                <motion.div
+                  initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  {device.isInAppBrowser ? (
+                    <div className="rounded-3xl border border-amber-300/80 bg-white/95 p-4 shadow-xl dark:border-amber-500/35 dark:bg-[#141923] classic:border-[#C85A38]/35 classic:bg-[#FFFDF8]">
+                      <div className="mb-2 flex items-center gap-2 text-amber-700 dark:text-amber-300 classic:text-[#C85A38]">
+                        <ExternalLink className="h-4 w-4 shrink-0" />
+                        <h2 className="text-xs font-black uppercase tracking-wide">
+                          Abrila primero en tu navegador
+                        </h2>
+                      </div>
+                      <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 classic:text-[#3B574C]">
+                        Estás en el navegador interno de una app (WhatsApp /
+                        Instagram). Tocá <strong>⋮</strong> o el ícono de
+                        navegador y elegí{' '}
+                        <strong>
+                          {device.isIos
+                            ? 'Abrir en Safari o Chrome'
+                            : 'Abrir en Chrome'}
+                        </strong>
+                        .
+                      </p>
+                    </div>
+                  ) : device.isIos ? (
+                    <div className="rounded-3xl border border-slate-200/90 bg-white/95 p-4 shadow-xl dark:border-white/12 dark:bg-[#141923] classic:border-[#184234]/20 classic:bg-[#FFFDF8]">
+                      <p className="mb-3 text-center text-[11px] font-black tracking-wide text-emerald-700 uppercase dark:text-[#CCFF00] classic:text-[#C85A38]">
+                        {device.isIosChrome
+                          ? '3 pasos en Chrome para iPhone'
+                          : device.isIosSafari
+                          ? '3 pasos en Safari para iPhone'
+                          : '3 pasos para instalar en iPhone'}
+                      </p>
+                      <ol className="space-y-2.5 text-sm font-semibold text-slate-800 dark:text-slate-100 classic:text-[#132E25]">
+                        <li className="flex items-center gap-3 rounded-2xl bg-slate-50 px-3 py-2.5 dark:bg-white/[0.04] classic:bg-[#184234]/[0.06]">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
+                            <Share className="h-4 w-4" />
+                          </span>
+                          <span className="text-xs leading-snug">
+                            1. {iosShareHint}
+                          </span>
+                        </li>
+                        <li className="flex items-center gap-3 rounded-2xl bg-slate-50 px-3 py-2.5 dark:bg-white/[0.04] classic:bg-[#184234]/[0.06]">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-[#CCFF00]/20 dark:text-[#CCFF00] classic:bg-[#C85A38]/15 classic:text-[#C85A38]">
+                            <PlusSquare className="h-4 w-4" />
+                          </span>
+                          <span className="text-xs leading-snug">
+                            2. Bajá y tocá <strong>{iosAddLabel}</strong>.
+                          </span>
+                        </li>
+                        <li className="flex items-center gap-3 rounded-2xl bg-slate-50 px-3 py-2.5 dark:bg-white/[0.04] classic:bg-[#184234]/[0.06]">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+                            <CheckCircle2 className="h-4 w-4" />
+                          </span>
+                          <span className="text-xs leading-snug">
+                            3. Tocá <strong>&quot;Agregar&quot;</strong> y abrí
+                            AppTorneos desde tu pantalla de inicio.
+                          </span>
+                        </li>
+                      </ol>
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-4 text-left shadow-sm dark:border-white/10 dark:bg-[#141923] classic:border-[#184234]/18 classic:bg-[#FFFDF8]">
+                      <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-black tracking-wide text-slate-500 uppercase dark:text-slate-400 classic:text-[#446055]">
+                        <MoreVertical className="h-3.5 w-3.5" />
+                        <span>Cómo instalarla desde tu navegador:</span>
+                      </p>
+                      <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 classic:text-[#2F4B40]">
+                        Tocá el menú <strong>⋮</strong> en la esquina de tu
+                        navegador y elegí{' '}
+                        <strong>&quot;Instalar aplicación&quot;</strong> o{' '}
+                        <strong>&quot;Agregar a la pantalla principal&quot;</strong>.
+                      </p>
+                    </div>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </>
         )}
       </motion.div>
 
