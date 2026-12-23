@@ -1883,7 +1883,7 @@ export default function TournamentView({
             type="button"
             whileTap={{ scale: 0.97 }}
             onClick={onBack}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-2 py-1 text-xs font-extrabold tracking-wider text-slate-600 uppercase transition hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white classic:text-[#1E4638] classic:hover:bg-[#EFE2CC]"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-extrabold tracking-wider text-slate-600 uppercase transition hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white classic:border classic:border-[#184234]/18 classic:bg-white/85 classic:text-[#132E25] classic:hover:bg-white"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Mis torneos</span>
@@ -1951,8 +1951,8 @@ export default function TournamentView({
           )}
         </AnimatePresence>
 
-        {/* Título limpio del Torneo (sin panel ni tarjeta) */}
-        <div className="mb-3 flex items-center justify-between gap-2 sm:mb-4">
+        {/* Título limpio del Torneo (sin panel ni tarjeta; en modo clásico con fondo blanco para contraste) */}
+        <div className="mb-3 flex items-center justify-between gap-2 sm:mb-4 classic:rounded-2xl classic:border classic:border-[#184234]/14 classic:bg-white/85 classic:px-3.5 classic:py-2.5 classic:backdrop-blur-xs">
           <div className="flex min-w-0 items-center gap-2">
             <span className="text-xl leading-none sm:text-2xl" aria-hidden="true">
               {sportTheme.emoji}
@@ -2246,7 +2246,7 @@ export default function TournamentView({
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <section className="lg:col-span-8">
             {/* Tabs escritorio */}
-            <div className="relative mb-4 hidden overflow-x-auto border-b border-slate-200/80 md:flex dark:border-white/[0.08] classic:border-[#1E4638]/20">
+            <div className="relative mb-4 hidden overflow-x-auto border-b border-slate-200/80 md:flex dark:border-white/[0.08] classic:rounded-2xl classic:border classic:border-[#184234]/14 classic:bg-white/85 classic:px-2">
               {mainTabs.map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
@@ -2284,6 +2284,11 @@ export default function TournamentView({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.16, ease: 'easeOut' }}
+                  className={
+                    activeTab === 'matchdays'
+                      ? ''
+                      : 'classic:rounded-2xl classic:border classic:border-[#184234]/12 classic:bg-white/82 classic:p-3 classic:backdrop-blur-xs sm:classic:p-4'
+                  }
                 >
                     {activeTab === 'standings' &&
                       (tournament.format === 'custom' ? (

@@ -313,7 +313,7 @@ export default function CustomMatchdaysTab({
       )}
 
       {matchdays.length === 0 ? (
-        <div className="border-y border-dashed border-slate-200 px-6 py-12 text-center dark:border-white/10">
+        <div className="border-y border-dashed border-slate-200 px-6 py-12 text-center dark:border-white/10 classic:rounded-2xl classic:border classic:border-[#184234]/20 classic:bg-white/85">
           <Calendar className="mx-auto mb-3 h-8 w-8 text-slate-400" />
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">
             Todavía no hay jornadas creadas
@@ -340,7 +340,7 @@ export default function CustomMatchdaysTab({
           {/* Navegador grande 1 a 1 de la Jornada Seleccionada */}
           {activeMatchday && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 border-y border-slate-200/80 py-3 dark:border-white/[0.08] classic:border-[#184234]/15">
+              <div className="flex items-center justify-between gap-2 border-y border-slate-200/80 py-3 dark:border-white/[0.08] classic:rounded-2xl classic:border classic:border-[#184234]/15 classic:bg-white/88 classic:px-3 classic:shadow-2xs classic:backdrop-blur-xs">
                 <button
                   type="button"
                   disabled={activeIdx <= 0}
@@ -477,7 +477,7 @@ export default function CustomMatchdaysTab({
               {/* Lista moderna full-width de subtorneos de la jornada activa (sin tarjetas) */}
               <div>
                 {mdSubs.length === 0 ? (
-                  <div className="border-y border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-500 dark:border-white/10 dark:text-slate-400">
+                  <div className="border-y border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-500 dark:border-white/10 dark:text-slate-400 classic:rounded-2xl classic:border classic:border-[#184234]/20 classic:bg-white/85 classic:text-[#2F4B40]">
                     {categoryFilter !== 'all'
                       ? `No hay subtorneos de "${categoryFilter}" en ${activeMatchday.name}.`
                       : isAdmin

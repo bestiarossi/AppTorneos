@@ -1054,8 +1054,8 @@ export default function SubtournamentDetailView({
         </div>
       )}
 
-      {/* Resumen del Subtorneo + Categoría (sin tarjeta) */}
-      <div className="border-b border-slate-200/80 pb-3 dark:border-white/[0.08] classic:border-[#1E4638]/20">
+      {/* Resumen del Subtorneo + Categoría (en modo clásico con fondo blanco para legibilidad) */}
+      <div className="border-b border-slate-200/80 pb-3 dark:border-white/[0.08] classic:rounded-2xl classic:border classic:border-[#184234]/15 classic:bg-white/88 classic:p-4 classic:backdrop-blur-xs">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex-1">
             <div className="mb-1.5 flex flex-wrap items-center gap-2">
@@ -1247,8 +1247,8 @@ export default function SubtournamentDetailView({
         </div>
       )}
 
-      {/* Contenedor con pestañas internas (sin tarjeta envolvente) */}
-      <div>
+      {/* Contenedor con pestañas internas (en modo clásico con fondo blanco para contraste) */}
+      <div className="classic:rounded-2xl classic:border classic:border-[#184234]/12 classic:bg-white/85 classic:p-3 classic:backdrop-blur-xs sm:classic:p-4">
         <div className="flex overflow-x-auto border-b border-slate-200 dark:border-slate-800">
           {subtournament.format === 'manual' ? (
             <button
