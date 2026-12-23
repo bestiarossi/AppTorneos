@@ -23,6 +23,18 @@
     <link id="dynamic-apple-icon" rel="apple-touch-icon" sizes="180x180" href="/icons/icon.svg?v=2" />
     <title>AppTorneos — Torneos entre Amigos</title>
     <script>
+      // Captura el evento de instalación PWA lo antes posible para no perderlo antes de montar React
+      window.__deferredPwaPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__deferredPwaPrompt = e;
+        window.dispatchEvent(new Event('pwa-prompt-ready'));
+      });
+      window.addEventListener('appinstalled', function () {
+        window.__deferredPwaPrompt = null;
+      });
+    </script>
+    <script>
       // Genera automáticamente el PNG 180x180 desde el nuevo icon.svg para iOS/Android
       (function () {
         var img = new Image();

@@ -31,7 +31,9 @@ export default function Navbar({
   onToggleTheme,
   logoTriggerKey = 'home',
 }) {
-  const [deferredPrompt, setDeferredPrompt] = useState(null);
+  const [deferredPrompt, setDeferredPrompt] = useState(
+    () => (typeof window !== 'undefined' ? window.__deferredPwaPrompt || null : null)
+  );
   const [isStandalone, setIsStandalone] = useState(false);
   const [isIosSafari, setIsIosSafari] = useState(false);
   const [showIosGuide, setShowIosGuide] = useState(false);
@@ -63,18 +65,28 @@ export default function Navbar({
 
     function handleBeforeInstallPrompt(e) {
       e.preventDefault();
+      window.__deferredPwaPrompt = e;
       setDeferredPrompt(e);
     }
 
+    function handlePromptReady() {
+      if (window.__deferredPwaPrompt) {
+        setDeferredPrompt(window.__deferredPwaPrompt);
+      }
+    }
+
     function handleAppInstalled() {
+      window.__deferredPwaPrompt = null;
       setDeferredPrompt(null);
       setIsStandalone(true);
     }
 
+    window.addEventListener('pwa-prompt-ready', handlePromptReady);
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('appinstalled', handleAppInstalled);
 
     return () => {
+      window.removeEventListener('pwa-prompt-ready', handlePromptReady);
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };

@@ -6,6 +6,9 @@ import { isSupabaseConfigured, supabase } from './lib/supabase';
 import AuthScreen from './components/AuthScreen';
 import Dashboard from './components/Dashboard';
 import InviteModal from './components/InviteModal';
+import MobileInstallGate, {
+  shouldShowMobileInstallGate,
+} from './components/MobileInstallGate';
 import Navbar from './components/Navbar';
 import ProfileModal from './components/ProfileModal';
 import { ToastProvider } from './components/ToastProvider';
@@ -62,6 +65,9 @@ export default function App() {
   const [themeRipple, setThemeRipple] = useState(null);
 
   const [pendingInviteCode, setPendingInviteCode] = useState(getInitialInviteCode);
+  const [showInstallGate, setShowInstallGate] = useState(
+    shouldShowMobileInstallGate
+  );
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [dashboardRefreshKey, setDashboardRefreshKey] = useState(0);
 
@@ -279,7 +285,7 @@ export default function App() {
     );
   }
 
-  if (authLoading) {
+  if (authLoading && !showInstallGate) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[var(--app-bg)] px-4 text-[var(--app-text)]">
         <motion.div
@@ -381,7 +387,12 @@ export default function App() {
           </div>
 
           <div className="relative z-10 flex min-h-screen flex-col">
-            {!session?.user ? (
+            {showInstallGate ? (
+              <MobileInstallGate
+                inviteCode={pendingInviteCode}
+                onContinueInBrowser={() => setShowInstallGate(false)}
+              />
+            ) : !session?.user ? (
               <AuthScreen
                 theme={theme}
                 onToggleTheme={toggleTheme}
