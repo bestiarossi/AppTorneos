@@ -283,6 +283,37 @@ export default function WrappedSummaryModal({
       });
     }
 
+    // 8b. Factor Clutch (Hombre de Finales)
+    if (summary.clutchKing) {
+      list.push({
+        id: 'clutch-king',
+        themeBg:
+          'from-amber-50 via-white to-yellow-50 dark:from-[#0B0E14] dark:via-amber-950/80 dark:to-[#0B0E14] classic:from-[#FAF7F0] classic:via-[#F3E8D0] classic:to-[#EFE7D6]',
+        type: 'spotlight',
+        icon: Crown,
+        eyebrow: 'HOMBRE DE FINALES · CLUTCH',
+        participant: summary.clutchKing.participant,
+        bigStat: summary.clutchKing.headline,
+        detail: summary.clutchKing.detail,
+      });
+    }
+
+    // 8c. Mejor Química de Dupla
+    if (summary.bestSynergy) {
+      list.push({
+        id: 'best-synergy',
+        themeBg:
+          'from-emerald-50 via-white to-cyan-50 dark:from-[#0B0E14] dark:via-emerald-950/80 dark:to-[#0B0E14] classic:from-[#FAF7F0] classic:via-[#ECE4D5] classic:to-[#F1EADF]',
+        type: 'spotlight',
+        icon: Sparkles,
+        eyebrow: 'MEJOR QUÍMICA DE DUPLA',
+        participant: summary.bestSynergy.playerA,
+        titleOverride: `${summary.bestSynergy.playerA.name} & ${summary.bestSynergy.playerB.name}`,
+        bigStat: summary.bestSynergy.headline,
+        detail: summary.bestSynergy.detail,
+      });
+    }
+
     // 9. Cuchara de Madera
     if (summary.customWoodenSpoons?.length > 0) {
       const ws = summary.customWoodenSpoons[0];

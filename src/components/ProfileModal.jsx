@@ -495,6 +495,56 @@ export default function ProfileModal({
                         </p>
                       )}
                     </div>
+
+                    {/* Historial Cara a Cara Global (todos los torneos) */}
+                    {career.globalH2H?.length > 0 && (
+                      <div>
+                        <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          <Swords className="h-4 w-4 text-emerald-500" />
+                          <span>Historial Global vs Amigos</span>
+                        </h3>
+                        <div className="divide-y divide-slate-200/70 rounded-2xl border border-slate-200/80 bg-white/80 dark:divide-white/[0.06] dark:border-slate-800 dark:bg-slate-900/60">
+                          {career.globalH2H.map((opp) => (
+                            <div
+                              key={opp.key}
+                              className="flex items-center justify-between gap-2 px-3 py-2.5 text-xs"
+                            >
+                              <div className="flex min-w-0 items-center gap-2">
+                                <Avatar
+                                  name={opp.opponentName}
+                                  url={opp.avatarUrl}
+                                  size="xs"
+                                />
+                                <div className="min-w-0">
+                                  <p className="truncate font-bold text-slate-900 dark:text-white">
+                                    {opp.opponentName}
+                                  </p>
+                                  <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                                    {opp.played} {opp.played === 1 ? 'cruce' : 'cruces'}
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2 font-mono tabular-nums">
+                                <span className="font-bold text-slate-700 dark:text-slate-200">
+                                  {opp.won}G-{opp.drawn}E-{opp.lost}P
+                                </span>
+                                <span
+                                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-black ${
+                                    opp.diff > 0
+                                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                      : opp.diff < 0
+                                      ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                                      : 'bg-slate-200/80 text-slate-600 dark:bg-white/10 dark:text-slate-300'
+                                  }`}
+                                >
+                                  {opp.diff > 0 ? `+${opp.diff}` : opp.diff}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </>
                 )}
               </div>

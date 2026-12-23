@@ -56,8 +56,14 @@ import {
   getKnockoutSeriesStatus,
 } from '../utils/tournamentEngine';
 import {
+  buildDoubleEliminationProgressionPatches,
+  generateDoubleEliminationMatches,
+  generateSwissNextRoundMatches,
+} from '../utils/extendedFormatsEngine';
+import {
   formatShortDate,
   getConfigSummaryItems,
+  getEffectiveFormat,
   getFormatMeta,
   getRoleMeta,
 } from '../utils/tournamentFormats';
@@ -956,7 +962,23 @@ export default function TournamentView({
   }
 
   async function syncKnockoutProgression(latestMatches) {
-    if (tournament?.format !== 'knockout') return latestMatches;
+    if (!tournament) return latestMatches;
+    const effectiveFormat = getEffectiveFormat(tournament);
+
+    if (effectiveFormat === 'double_elimination') {
+      const patches = buildDoubleEliminationProgressionPatches(latestMatches);
+      if (patches.length > 0) {
+        await Promise.all(
+          patches.map(({ id, patch }) =>
+            supabase.from('matches').update(patch).eq('id', id)
+          )
+        );
+        return refreshMatchesOnly();
+      }
+      return latestMatches;
+    }
+
+    if (effectiveFormat !== 'knockout') return latestMatches;
 
     const regularBracketRounds = latestMatches
       .filter((m) => m.round_name !== 'Tercer puesto')
@@ -1069,10 +1091,22 @@ export default function TournamentView({
     setGeneratingMatches(true);
 
     try {
+      const effectiveFormat = getEffectiveFormat(tournament);
       let generatedRows = [];
-      if (tournament.format === 'league') {
+      if (effectiveFormat === 'double_elimination') {
+        generatedRows = generateDoubleEliminationMatches(
+          tournament,
+          enrichedParticipants
+        );
+      } else if (effectiveFormat === 'swiss') {
+        generatedRows = generateSwissNextRoundMatches(
+          tournament,
+          enrichedParticipants,
+          []
+        );
+      } else if (effectiveFormat === 'league') {
         generatedRows = generateLeagueMatches(tournament, enrichedParticipants);
-      } else if (tournament.format === 'knockout') {
+      } else if (effectiveFormat === 'knockout') {
         generatedRows = generateKnockoutMatches(tournament, enrichedParticipants);
       } else {
         throw new Error('Este formato no utiliza generación automática de cruces.');
@@ -1109,6 +1143,45 @@ export default function TournamentView({
     } finally {
       setGeneratingMatches(false);
     }
+  }
+
+  async function handleGenerateNextSwissRound() {
+    if (!isAdmin || !tournament) return;
+    setError('');
+    setGeneratingMatches(true);
+    try {
+      const nextRows = generateSwissNextRoundMatches(
+        tournament,
+        enrichedParticipants,
+        matches
+      );
+      const { error: insertErr } = await supabase
+        .from('matches')
+        .insert(nextRows);
+      if (insertErr) throw insertErr;
+      await refreshMatchesOnly();
+      toast.success('¡Nueva ronda suiza generada!');
+    } catch (err) {
+      setError(err?.message || 'No se pudo generar la siguiente ronda suiza.');
+    } finally {
+      setGeneratingMatches(false);
+    }
+  }
+
+  async function handleUpdateTournamentConfig(configPatch) {
+    if (!isAdmin || !tournament) return;
+    const nextConfig = { ...(tournament.config || {}), ...configPatch };
+    const { data, error: updErr } = await supabase
+      .from('tournaments')
+      .update({ config: nextConfig })
+      .eq('id', tournament.id)
+      .select()
+      .single();
+    if (updErr) {
+      toast.error(updErr.message || 'No se pudo guardar.');
+      return;
+    }
+    setTournament(data);
   }
 
   async function handleSaveMatchResult({ primaryUpdate, siblingUpdate, playerEvents }) {
@@ -2280,6 +2353,8 @@ export default function TournamentView({
                           onEliminateParticipant={handleEliminateParticipant}
                           onRevertElimination={handleRevertElimination}
                           onResetAllEliminations={handleResetAllEliminations}
+                          onGenerateNextSwissRound={handleGenerateNextSwissRound}
+                          onUpdateTournamentConfig={handleUpdateTournamentConfig}
                         />
                       ))}
 

@@ -453,16 +453,19 @@
   .classic .bg-white\/90,
   .classic .bg-white\/85,
   .classic .bg-white\/80,
-  .classic .bg-white\/70 {
+  .classic .bg-white\/75,
+  .classic .bg-white\/70,
+  .classic .bg-white\/60 {
     background-color: #FFFFFF;
   }
 
   .classic .bg-slate-50,
   .classic .bg-slate-50\/70,
+  .classic .bg-slate-50\/75,
   .classic .bg-slate-50\/80,
   .classic .bg-slate-50\/85,
   .classic .bg-slate-50\/90 {
-    background-color: #F3EDE2;
+    background-color: #F4EFE4;
   }
 
   .classic .bg-slate-100,
@@ -476,10 +479,65 @@
     background-color: #E2D7C4;
   }
 
-  /* Adaptación de modales, gradientes y badges en Modo Clásico */
+  /* Adaptación de modales, gradientes, bordes y badges en Modo Clásico */
   .classic .from-emerald-600.to-teal-600,
-  .classic .from-emerald-500.to-teal-600 {
+  .classic .from-emerald-500.to-teal-600,
+  .classic .from-emerald-500.to-teal-500 {
     background-image: linear-gradient(135deg, #184234, #24634D);
+    color: #FFFFFF;
+  }
+
+  .classic .border-emerald-500,
+  .classic .border-emerald-400 {
+    border-color: #184234;
+  }
+
+  .classic .text-emerald-500 {
+    color: #C85A38;
+  }
+
+  .classic .bg-emerald-500\/15,
+  .classic .bg-emerald-500\/12,
+  .classic .bg-emerald-500\/10 {
+    background-color: rgba(24, 66, 52, 0.12);
+  }
+
+  .classic .bg-teal-50,
+  .classic .bg-cyan-50 {
+    background-color: rgba(24, 66, 52, 0.09);
+  }
+
+  .classic .border-teal-200,
+  .classic .border-cyan-200 {
+    border-color: rgba(24, 66, 52, 0.25);
+  }
+
+  .classic .text-teal-700,
+  .classic .text-cyan-700 {
+    color: #184234;
+  }
+
+  .classic .bg-orange-50,
+  .classic .bg-orange-100 {
+    background-color: rgba(200, 90, 56, 0.14);
+  }
+
+  .classic .border-orange-200,
+  .classic .border-orange-300 {
+    border-color: rgba(200, 90, 56, 0.35);
+  }
+
+  .classic .text-orange-700,
+  .classic .text-orange-800,
+  .classic .text-orange-900 {
+    color: #9C3E22;
+  }
+
+  .classic .bg-slate-950\/60,
+  .classic .bg-slate-950\/65,
+  .classic .bg-slate-950\/70,
+  .classic .bg-slate-950\/75 {
+    background-color: rgba(19, 46, 37, 0.58);
   }
 
   .classic .bg-slate-900 {

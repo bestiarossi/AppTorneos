@@ -9,6 +9,7 @@ import {
   Users,
 } from 'lucide-react';
 import { resolveParticipantAvatar } from '../utils/avatarUpload';
+import { computeCustomTitleScenarios } from '../utils/extendedFormatsEngine';
 import Avatar from './Avatar';
 import PlayerBadges from './PlayerBadges';
 import WhatsAppShareButton from './WhatsAppShareButton';
@@ -199,6 +200,11 @@ export default function CustomStandingsTab({
     resolvedStandings.length > 0 && resolvedStandings[0].totalPoints > 0
       ? resolvedStandings[0]
       : null;
+
+  const titleScenario = useMemo(
+    () => computeCustomTitleScenarios(resolvedStandings, subtournaments),
+    [resolvedStandings, subtournaments]
+  );
 
   return (
     <div className="space-y-4">
@@ -451,6 +457,21 @@ export default function CustomStandingsTab({
               </tbody>
             </table>
           </div>
+      )}
+
+      {/* Escenario de título en Torneo por Jornadas */}
+      {titleScenario && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs dark:border-amber-500/30 dark:bg-amber-500/10 classic:border-[#C68B2C]/35 classic:bg-[#FBF0D1]/70">
+          <Trophy className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300 classic:text-[#7A4F0D]" />
+          <div className="min-w-0">
+            <p className="font-extrabold text-slate-900 dark:text-white classic:text-[#132E25]">
+              {titleScenario.headline}
+            </p>
+            <p className="mt-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 classic:text-[#425E53]">
+              {titleScenario.detail}
+            </p>
+          </div>
+        </div>
       )}
 
       {/* Resumen compacto y botón de WhatsApp debajo de la tabla */}

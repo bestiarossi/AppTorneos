@@ -20,7 +20,10 @@ import { supabase } from '../lib/supabase';
 import { uploadTournamentCover } from '../utils/avatarUpload';
 import { INDIVIDUAL_STATS_CATALOG } from '../utils/playerStatsUtils';
 import { validateGroupStageConfig } from '../utils/tournamentEngine';
-import { TOURNAMENT_FORMAT_LIST } from '../utils/tournamentFormats';
+import {
+  TOURNAMENT_FORMAT_LIST,
+  getDbFormat,
+} from '../utils/tournamentFormats';
 import { TOURNAMENT_SPORT_LIST } from '../utils/tournamentThemes';
 import ImageCropperModal from './ImageCropperModal';
 import { useToast } from './ToastProvider';
@@ -61,6 +64,12 @@ export default function CreateTournamentModal({
   const [bestThirdsDest, setBestThirdsDest] = useState('direct');
   const [groupHomeAndAway, setGroupHomeAndAway] = useState(false);
   const [koHomeAndAway, setKoHomeAndAway] = useState(false);
+
+  // Opciones de nuevos formatos (Suizo, Americano, Puntaje Directo)
+  const [swissRounds, setSwissRounds] = useState('3');
+  const [americanoRoundsCount, setAmericanoRoundsCount] = useState('4');
+  const [ffaSortOrder, setFfaSortOrder] = useState('desc'); // 'desc' | 'asc'
+  const [ffaUnit, setFfaUnit] = useState('pts');
 
   const [participantInput, setParticipantInput] = useState('');
   const [participants, setParticipants] = useState([]);
@@ -112,6 +121,10 @@ export default function CreateTournamentModal({
     setBestThirdsDest('direct');
     setGroupHomeAndAway(false);
     setKoHomeAndAway(false);
+    setSwissRounds('3');
+    setAmericanoRoundsCount('4');
+    setFfaSortOrder('desc');
+    setFfaUnit('pts');
     setParticipantInput('');
     setParticipants([]);
     setParticipantError('');
@@ -194,12 +207,49 @@ export default function CreateTournamentModal({
     const base = {
       sport,
       allow_self_join: allowSelfJoin,
-      is_team_based: format === 'custom' ? false : isTeamBased,
+      is_team_based:
+        format === 'custom' ||
+        format === 'americano' ||
+        format === 'free_for_all'
+          ? false
+          : isTeamBased,
+      ...(format !== getDbFormat(format) ? { format_mode: format } : {}),
       ...(format !== 'custom' ? { enabled_stats: enabledStats } : {}),
       ...(format !== 'custom' && enabledStats.length > 0
         ? { player_stats_mode: 'all_participants' }
         : {}),
     };
+
+    if (format === 'double_elimination') {
+      return { ...base };
+    }
+
+    if (format === 'swiss') {
+      const sr = Math.max(2, Math.min(15, Number.parseInt(swissRounds || '3', 10) || 3));
+      return {
+        ...base,
+        swiss_rounds: sr,
+        rounds: sr,
+      };
+    }
+
+    if (format === 'americano') {
+      const ar = Math.max(1, Math.min(20, Number.parseInt(americanoRoundsCount || '4', 10) || 4));
+      return {
+        ...base,
+        americano_rounds_count: ar,
+        americano_rounds: [],
+      };
+    }
+
+    if (format === 'free_for_all') {
+      return {
+        ...base,
+        ffa_sort_order: ffaSortOrder,
+        ffa_unit: ffaUnit.trim() || 'pts',
+        ffa_rounds: [],
+      };
+    }
 
     if (format === 'league') {
       const parsedMeetings = Math.max(
@@ -299,11 +349,13 @@ export default function CreateTournamentModal({
         config.cover_url = uploaded.publicUrl;
       }
 
+      const dbFormat = getDbFormat(format);
+
       const { data: createdTournament, error: tournamentError } = await supabase
         .from('tournaments')
         .insert({
           name: cleanName,
-          format,
+          format: dbFormat,
           config,
           created_by: userId,
         })
@@ -943,6 +995,109 @@ export default function CreateTournamentModal({
                           />
                           <span>Con 3.º puesto</span>
                         </label>
+                      </div>
+                    </motion.div>
+                  )}
+
+                  {format === 'double_elimination' && (
+                    <motion.div
+                      key="opts-double-elim"
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.16 }}
+                      className="rounded-xl border border-orange-200/80 bg-orange-50/70 p-3 text-xs text-orange-900 dark:border-orange-500/30 dark:bg-orange-500/12 dark:text-orange-200"
+                    >
+                      Se generan automáticamente la <strong>Llave de Ganadores</strong>, la <strong>Llave de Perdedores</strong> y la <strong>Gran Final</strong>. Perder un partido te baja a Perdedores; perder dos veces te elimina.
+                    </motion.div>
+                  )}
+
+                  {format === 'swiss' && (
+                    <motion.div
+                      key="opts-swiss"
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.16 }}
+                      className="space-y-2.5"
+                    >
+                      <label className="block text-xs font-bold text-slate-600 dark:text-slate-300">
+                        Cantidad objetivo de rondas suizas
+                      </label>
+                      <input
+                        type="number"
+                        min={2}
+                        max={15}
+                        value={swissRounds}
+                        onChange={(e) => setSwissRounds(e.target.value)}
+                        className="w-28 rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-base font-bold text-slate-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                      />
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        En cada nueva ronda se cruzan automáticamente jugadores con puntaje parecido sin repetir rivales.
+                      </p>
+                    </motion.div>
+                  )}
+
+                  {format === 'americano' && (
+                    <motion.div
+                      key="opts-americano"
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.16 }}
+                      className="space-y-2.5"
+                    >
+                      <label className="block text-xs font-bold text-slate-600 dark:text-slate-300">
+                        Cantidad de rondas con rotación de parejas
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={20}
+                        value={americanoRoundsCount}
+                        onChange={(e) => setAmericanoRoundsCount(e.target.value)}
+                        className="w-28 rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-base font-bold text-slate-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                      />
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Ideal para pádel o truco en parejas (mín. 4 jugadores). Todos rotan de compañero y suman puntos individuales.
+                      </p>
+                    </motion.div>
+                  )}
+
+                  {format === 'free_for_all' && (
+                    <motion.div
+                      key="opts-ffa"
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.16 }}
+                      className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+                    >
+                      <div>
+                        <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                          ¿Quién gana?
+                        </label>
+                        <select
+                          value={ffaSortOrder}
+                          onChange={(e) => setFfaSortOrder(e.target.value)}
+                          className="w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-sm font-bold text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                        >
+                          <option value="desc">Mayor puntaje gana (Bowling, Mario Kart...)</option>
+                          <option value="asc">Menor tiempo/golpes gana (Karting, Golf...)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                          Unidad (ej: pts, seg, golpes)
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={12}
+                          value={ffaUnit}
+                          onChange={(e) => setFfaUnit(e.target.value)}
+                          placeholder="pts"
+                          className="w-full rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-sm font-bold text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                        />
                       </div>
                     </motion.div>
                   )}

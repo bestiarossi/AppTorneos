@@ -37,6 +37,7 @@ export async function fetchUserCareer(userId) {
       winRatePct: 0,
       subtournamentsWon: 0,
       trophies: [],
+      globalH2H: [],
     };
   }
 
@@ -44,10 +45,11 @@ export async function fetchUserCareer(userId) {
     new Set(myParticipants.map((p) => p.tournament_id))
   );
 
-  // 2. Traer torneos, partidos, eliminaciones y subtorneos del usuario
+  // 2. Traer torneos, partidos, participantes, eliminaciones y subtorneos del usuario
   const [
     tournamentsRes,
     matchesRes,
+    allParticipantsRes,
     lastStandingRes,
     subtournamentsRes,
     subEntriesRes,
@@ -63,6 +65,10 @@ export async function fetchUserCareer(userId) {
       .in('tournament_id', tournamentIds)
       .eq('status', 'completed')
       .eq('is_bye', false),
+    supabase
+      .from('tournament_participants')
+      .select('id, tournament_id, name, user_id, avatar_url')
+      .in('tournament_id', tournamentIds),
     supabase
       .from('last_standing_eliminations')
       .select('*')
@@ -82,10 +88,14 @@ export async function fetchUserCareer(userId) {
 
   const tournaments = tournamentsRes.data || [];
   const matches = matchesRes.data || [];
+  const allParticipants = allParticipantsRes.data || [];
   const eliminations = lastStandingRes.data || [];
   const completedSubs = subtournamentsRes.data || [];
   const allSubEntries = subEntriesRes.data || [];
   const allSubMembers = subMembersRes.data || [];
+
+  const participantById = new Map(allParticipants.map((p) => [p.id, p]));
+  const globalH2HMap = new Map();
 
   const myParticipantIds = new Set(myParticipants.map((p) => p.id));
   const myParticipantByTournament = new Map(
@@ -104,17 +114,44 @@ export async function fetchUserCareer(userId) {
 
     matchesPlayed += 1;
     const myId = isParticipantA ? m.participant_a_id : m.participant_b_id;
+    const oppId = isParticipantA ? m.participant_b_id : m.participant_a_id;
+    const opp = participantById.get(oppId);
 
+    let outcome = 'loss';
     if (m.is_draw || (m.score_a !== null && m.score_a === m.score_b)) {
       matchesDrawn += 1;
+      outcome = 'draw';
     } else if (
       m.winner_id === myId ||
       (isParticipantA && m.score_a > m.score_b) ||
       (isParticipantB && m.score_b > m.score_a)
     ) {
       matchesWon += 1;
+      outcome = 'win';
     } else {
       matchesLost += 1;
+      outcome = 'loss';
+    }
+
+    if (opp && opp.user_id !== userId) {
+      const oppKey = opp.user_id || `name:${opp.name.trim().toLowerCase()}`;
+      if (!globalH2HMap.has(oppKey)) {
+        globalH2HMap.set(oppKey, {
+          key: oppKey,
+          opponentName: opp.name,
+          avatarUrl: opp.avatar_url || null,
+          played: 0,
+          won: 0,
+          drawn: 0,
+          lost: 0,
+        });
+      }
+      const rec = globalH2HMap.get(oppKey);
+      rec.played += 1;
+      if (outcome === 'win') rec.won += 1;
+      else if (outcome === 'draw') rec.drawn += 1;
+      else rec.lost += 1;
+      if (!rec.avatarUrl && opp.avatar_url) rec.avatarUrl = opp.avatar_url;
     }
   });
 
@@ -255,6 +292,14 @@ export async function fetchUserCareer(userId) {
     return b.year - a.year;
   });
 
+  const globalH2H = Array.from(globalH2HMap.values())
+    .map((r) => ({
+      ...r,
+      diff: r.won - r.lost,
+    }))
+    .sort((a, b) => b.played - a.played || b.won - a.won)
+    .slice(0, 12);
+
   return {
     totalTournaments: tournamentIds.length,
     championships,
@@ -269,5 +314,6 @@ export async function fetchUserCareer(userId) {
       matchesPlayed > 0 ? Math.round((matchesWon / matchesPlayed) * 100) : 0,
     subtournamentsWon,
     trophies,
+    globalH2H,
   };
 }

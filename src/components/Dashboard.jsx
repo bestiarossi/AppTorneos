@@ -274,7 +274,7 @@ export default function Dashboard({
         <div className="-mx-3 flex flex-1 flex-col divide-y divide-slate-200/80 border-y border-slate-200/80 sm:mx-0 dark:divide-white/[0.08] dark:border-white/[0.08] classic:divide-[#184234]/15 classic:border-[#184234]/15">
           {memberships.map((membership, idx) => {
             const { tournament, role } = membership;
-            const formatMeta = getFormatMeta(tournament.format);
+            const formatMeta = getFormatMeta(tournament.format, tournament.config);
             const roleMeta = getRoleMeta(role);
             const sportTheme = getTournamentTheme(tournament.config);
             const configItems = getConfigSummaryItems(

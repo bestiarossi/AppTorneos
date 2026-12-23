@@ -333,6 +333,10 @@ export default function TournamentSummaryTab({
       summary.sieveDefense ||
       summary.unbeatenStreak ||
       summary.rollerCoaster ||
+      summary.clutchKing ||
+      summary.eternalRunnerUp ||
+      summary.bestSynergy ||
+      summary.worstSynergy ||
       summary.categoryGoalMachines?.length > 0 ||
       summary.biggestMatchByCategory?.length > 0 ||
       summary.teamSubRecordsByCategory?.length > 0 ||
@@ -747,6 +751,58 @@ export default function TournamentSummaryTab({
               headline={summary.rollerCoaster.headline}
               detail={summary.rollerCoaster.detail}
               delay={0.3}
+            />
+          )}
+
+          {summary.clutchKing && (
+            <AwardCard
+              icon={Crown}
+              accentClass="border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300"
+              badgeText="Hombre de Finales (Clutch)"
+              participant={summary.clutchKing.participant}
+              headline={summary.clutchKing.headline}
+              detail={summary.clutchKing.detail}
+              delay={0.32}
+            />
+          )}
+
+          {summary.eternalRunnerUp && (
+            <AwardCard
+              icon={Medal}
+              accentClass="border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+              badgeText="Subcampeón Eterno"
+              participant={summary.eternalRunnerUp.participant}
+              headline={summary.eternalRunnerUp.headline}
+              detail={summary.eternalRunnerUp.detail}
+              delay={0.34}
+            />
+          )}
+
+          {summary.bestSynergy && (
+            <AwardCard
+              icon={Zap}
+              accentClass="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300"
+              badgeText="Mejor Química de Dupla"
+              participant={summary.bestSynergy.playerA}
+              secondaryParticipant={summary.bestSynergy.playerB}
+              titleOverride={`${summary.bestSynergy.playerA.name} & ${summary.bestSynergy.playerB.name}`}
+              headline={summary.bestSynergy.headline}
+              detail={summary.bestSynergy.detail}
+              delay={0.36}
+            />
+          )}
+
+          {summary.worstSynergy && (
+            <AwardCard
+              icon={ShieldAlert}
+              accentClass="border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300"
+              badgeText="Dupla Mufa"
+              participant={summary.worstSynergy.playerA}
+              secondaryParticipant={summary.worstSynergy.playerB}
+              titleOverride={`${summary.worstSynergy.playerA.name} & ${summary.worstSynergy.playerB.name}`}
+              headline={summary.worstSynergy.headline}
+              detail={summary.worstSynergy.detail}
+              delay={0.38}
             />
           )}
         </div>

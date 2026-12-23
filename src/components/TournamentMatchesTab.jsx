@@ -14,6 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { resolveParticipantAvatar } from '../utils/avatarUpload';
+import { generateAmericanoRounds } from '../utils/extendedFormatsEngine';
 import {
   computeGroupStageStandings,
   computeKnockoutSummary,
@@ -21,6 +22,7 @@ import {
   getKnockoutSeriesStatus,
   getSingleMatchWinner,
 } from '../utils/tournamentEngine';
+import { getEffectiveFormat } from '../utils/tournamentFormats';
 import { resolveMatchOutcome } from '../utils/tournamentStatsEngine';
 import Avatar from './Avatar';
 import GroupStageBuilder from './GroupStageBuilder';
@@ -69,11 +71,15 @@ export default function TournamentMatchesTab({
   onEliminateParticipant,
   onRevertElimination,
   onResetAllEliminations,
+  onGenerateNextSwissRound = null,
+  onUpdateTournamentConfig = null,
 }) {
+  const effectiveFormat = getEffectiveFormat(tournament);
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const [confirmResetEliminations, setConfirmResetEliminations] =
     useState(false);
   const [leagueFilter, setLeagueFilter] = useState('all');
+  const [doubleElimView, setDoubleElimView] = useState('winners'); // 'winners' | 'losers' | 'final'
   const [groupStageView, setGroupStageView] = useState('groups'); // 'groups' | 'playoff' | 'knockout'
   const [selectedGroupFilter, setSelectedGroupFilter] = useState('all');
 
@@ -1175,20 +1181,31 @@ export default function TournamentMatchesTab({
     );
   }
 
-  if (matches.length === 0) {
-    const canGenerate = participants.length >= 2;
+  if (
+    matches.length === 0 &&
+    effectiveFormat !== 'americano' &&
+    effectiveFormat !== 'free_for_all'
+  ) {
+    const canGenerate =
+      effectiveFormat === 'double_elimination'
+        ? participants.length >= 3
+        : participants.length >= 2;
     return (
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.22 }}
-        className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-6 py-14 text-center dark:border-slate-800 dark:bg-slate-900/40"
+        className="border-y border-dashed border-slate-200 px-6 py-12 text-center dark:border-slate-800"
       >
         <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-emerald-600 shadow-xs dark:bg-slate-800 dark:text-emerald-400">
           <Swords className="h-6 w-6" />
         </div>
         <h3 className="text-base font-bold text-slate-900 dark:text-white">
-          {tournament.format === 'league'
+          {effectiveFormat === 'double_elimination'
+            ? 'Llaves de Doble Eliminación sin generar'
+            : effectiveFormat === 'swiss'
+            ? 'Ronda Suiza 1 sin generar'
+            : effectiveFormat === 'league'
             ? 'Fixture de Liga sin generar'
             : 'Llaves de Eliminatoria sin generar'}
         </h3>
@@ -1220,6 +1237,351 @@ export default function TournamentMatchesTab({
     );
   }
 
+  // ===== FORMATO AMERICANO (Rotación automática de parejas 2v2) =====
+  if (effectiveFormat === 'americano') {
+    const rounds = Array.isArray(tournament?.config?.americano_rounds)
+      ? tournament.config.americano_rounds
+      : [];
+    const targetRounds = Number(tournament?.config?.americano_rounds_count) || 4;
+    const canGenerateAm = participants.length >= 4;
+
+    async function handleGenerateAmericano() {
+      if (!isAdmin || !onUpdateTournamentConfig || !canGenerateAm) return;
+      const generated = generateAmericanoRounds(participants, targetRounds);
+      await onUpdateTournamentConfig({ americano_rounds: generated });
+    }
+
+    async function handleUpdateAmericanoScore(roundNumber, matchId, field, rawValue) {
+      if (!isAdmin || !onUpdateTournamentConfig) return;
+      const val = rawValue === '' ? null : Number(rawValue);
+      const updated = rounds.map((r) => {
+        if (r.roundNumber !== roundNumber) return r;
+        return {
+          ...r,
+          matches: (r.matches || []).map((m) =>
+            m.id === matchId ? { ...m, [field]: Number.isNaN(val) ? null : val } : m
+          ),
+        };
+      });
+      await onUpdateTournamentConfig({ americano_rounds: updated });
+    }
+
+    if (rounds.length === 0) {
+      return (
+        <div className="border-y border-dashed border-slate-200 px-6 py-12 text-center dark:border-slate-800">
+          <Swords className="mx-auto mb-3 h-8 w-8 text-emerald-500" />
+          <h3 className="text-base font-bold text-slate-900 dark:text-white">
+            Rondas Americano sin generar
+          </h3>
+          <p className="mx-auto mt-1 max-w-md text-xs text-slate-500 dark:text-slate-400">
+            {!canGenerateAm
+              ? 'Se necesitan al menos 4 participantes para armar parejas rotativas 2 vs 2.'
+              : isAdmin
+              ? `Hay ${participants.length} jugadores listos para rotar parejas durante ${targetRounds} rondas.`
+              : 'El administrador todavía no generó las rondas rotativas.'}
+          </p>
+          {isAdmin && (
+            <button
+              type="button"
+              disabled={!canGenerateAm}
+              onClick={handleGenerateAmericano}
+              className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2 text-xs font-extrabold text-white uppercase shadow-sm hover:bg-emerald-700 disabled:opacity-50 dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#C85A38] classic:text-white"
+            >
+              <Play className="h-4 w-4" />
+              <span>Generar {targetRounds} rondas Americano</span>
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-5">
+        {isAdmin && (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={handleGenerateAmericano}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Resortear parejas</span>
+            </button>
+          </div>
+        )}
+
+        {rounds.map((round) => (
+          <div
+            key={round.roundNumber}
+            className="border-y border-slate-200/80 dark:border-white/[0.08] classic:border-[#184234]/20"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200/80 py-2 dark:border-white/[0.08]">
+              <h3 className="text-sm font-black text-slate-900 uppercase dark:text-white">
+                {round.name}
+              </h3>
+              {round.resting?.length > 0 && (
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Descansa:{' '}
+                  {round.resting
+                    .map((id) => participantMap.get(id)?.name || '?')
+                    .join(', ')}
+                </span>
+              )}
+            </div>
+
+            <div className="divide-y divide-slate-200/60 dark:divide-white/[0.06]">
+              {(round.matches || []).map((m) => {
+                const namesA = (m.teamA || [])
+                  .map((id) => participantMap.get(id)?.name || '?')
+                  .join(' & ');
+                const namesB = (m.teamB || [])
+                  .map((id) => participantMap.get(id)?.name || '?')
+                  .join(' & ');
+                return (
+                  <div
+                    key={m.id}
+                    className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 py-3 text-xs sm:text-sm"
+                  >
+                    <p className="truncate text-right font-bold text-slate-900 dark:text-white">
+                      {namesA}
+                    </p>
+                    <div className="flex items-center gap-1.5">
+                      {isAdmin ? (
+                        <>
+                          <input
+                            type="number"
+                            min={0}
+                            value={m.scoreA ?? ''}
+                            onChange={(e) =>
+                              handleUpdateAmericanoScore(
+                                round.roundNumber,
+                                m.id,
+                                'scoreA',
+                                e.target.value
+                              )
+                            }
+                            placeholder="-"
+                            className="h-9 w-12 rounded-lg border border-slate-200 bg-white text-center font-mono text-sm font-black text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-white/15 dark:bg-[#141923] dark:text-white"
+                          />
+                          <span className="font-bold text-slate-400">-</span>
+                          <input
+                            type="number"
+                            min={0}
+                            value={m.scoreB ?? ''}
+                            onChange={(e) =>
+                              handleUpdateAmericanoScore(
+                                round.roundNumber,
+                                m.id,
+                                'scoreB',
+                                e.target.value
+                              )
+                            }
+                            placeholder="-"
+                            className="h-9 w-12 rounded-lg border border-slate-200 bg-white text-center font-mono text-sm font-black text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-white/15 dark:bg-[#141923] dark:text-white"
+                          />
+                        </>
+                      ) : (
+                        <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-xs font-black text-slate-900 dark:bg-white/10 dark:text-white">
+                          {m.scoreA ?? '-'} - {m.scoreB ?? '-'}
+                        </span>
+                      )}
+                    </div>
+                    <p className="truncate text-left font-bold text-slate-900 dark:text-white">
+                      {namesB}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  // ===== FORMATO PUNTAJE DIRECTO / CONTRARRELOJ (Free-for-All) =====
+  if (effectiveFormat === 'free_for_all') {
+    const ffaRounds = Array.isArray(tournament?.config?.ffa_rounds)
+      ? tournament.config.ffa_rounds
+      : [];
+    const unit = tournament?.config?.ffa_unit || 'pts';
+
+    async function handleAddFfaRound() {
+      if (!isAdmin || !onUpdateTournamentConfig) return;
+      const nextNum = ffaRounds.length + 1;
+      const nextRounds = [
+        ...ffaRounds,
+        { id: `ffa-${Date.now()}`, name: `Ronda ${nextNum}`, scores: {} },
+      ];
+      await onUpdateTournamentConfig({ ffa_rounds: nextRounds });
+    }
+
+    async function handleUpdateFfaScore(roundId, participantId, rawVal) {
+      if (!isAdmin || !onUpdateTournamentConfig) return;
+      const updated = ffaRounds.map((r) => {
+        if (r.id !== roundId) return r;
+        const nextScores = { ...(r.scores || {}) };
+        if (rawVal === '') delete nextScores[participantId];
+        else nextScores[participantId] = Number(rawVal);
+        return { ...r, scores: nextScores };
+      });
+      await onUpdateTournamentConfig({ ffa_rounds: updated });
+    }
+
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+            Cargá los {unit} de cada participante por ronda. La tabla se actualiza sola.
+          </p>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={handleAddFfaRound}
+              className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white uppercase hover:bg-emerald-700 dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#C85A38] classic:text-white"
+            >
+              <Play className="h-3.5 w-3.5" />
+              <span>Nueva Ronda</span>
+            </button>
+          )}
+        </div>
+
+        {ffaRounds.length === 0 ? (
+          <div className="border-y border-dashed border-slate-200 px-6 py-10 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+            Todavía no hay rondas creadas. {isAdmin ? 'Tocá "Nueva Ronda" para cargar puntajes.' : ''}
+          </div>
+        ) : (
+          ffaRounds.map((round) => (
+            <div
+              key={round.id}
+              className="border-y border-slate-200/80 dark:border-white/[0.08] classic:border-[#184234]/20"
+            >
+              <div className="border-b border-slate-200/80 py-2 dark:border-white/[0.08]">
+                <h3 className="text-sm font-black text-slate-900 uppercase dark:text-white">
+                  {round.name}
+                </h3>
+              </div>
+              <div className="divide-y divide-slate-200/60 dark:divide-white/[0.06]">
+                {participants.map((p) => {
+                  const val = round.scores?.[p.id] ?? '';
+                  return (
+                    <div
+                      key={`${round.id}-${p.id}`}
+                      className="flex items-center justify-between gap-3 py-2.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <Avatar
+                          name={p.name}
+                          url={resolveParticipantAvatar(p)}
+                          size="sm"
+                        />
+                        <span className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                          {p.name}
+                        </span>
+                      </div>
+                      {isAdmin ? (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            step="any"
+                            value={val}
+                            onChange={(e) =>
+                              handleUpdateFfaScore(round.id, p.id, e.target.value)
+                            }
+                            placeholder="—"
+                            className="h-9 w-24 rounded-lg border border-slate-200 bg-white px-2 text-right font-mono text-sm font-black text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-white/15 dark:bg-[#141923] dark:text-white"
+                          />
+                          <span className="text-xs font-bold text-slate-400">{unit}</span>
+                        </div>
+                      ) : (
+                        <span className="font-mono text-sm font-black text-emerald-700 dark:text-[#CCFF00]">
+                          {val !== '' ? `${val} ${unit}` : '—'}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    );
+  }
+
+  // ===== FORMATO DOBLE ELIMINACIÓN (Ganadores + Perdedores + Gran Final) =====
+  if (effectiveFormat === 'double_elimination' && matches.length > 0) {
+    const wbMatches = matches.filter((m) => m.round_number < 100 && !m.is_bye);
+    const lbMatches = matches.filter(
+      (m) => m.round_number >= 100 && m.round_number < 200 && !m.is_bye
+    );
+    const gfMatches = matches.filter((m) => m.round_number >= 200);
+
+    const activeList =
+      doubleElimView === 'winners'
+        ? wbMatches
+        : doubleElimView === 'losers'
+        ? lbMatches
+        : gfMatches;
+
+    const groupedByRound = Array.from(
+      activeList.reduce((acc, m) => {
+        if (!acc.has(m.round_number)) {
+          acc.set(m.round_number, {
+            roundNumber: m.round_number,
+            roundName: m.round_name,
+            items: [],
+          });
+        }
+        acc.get(m.round_number).items.push(m);
+        return acc;
+      }, new Map()).values()
+    ).sort((a, b) => a.roundNumber - b.roundNumber);
+
+    return (
+      <div className="space-y-4">
+        <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200/80 bg-slate-100/85 p-1 dark:border-white/[0.08] dark:bg-[#141923] classic:bg-[#F1EADF]">
+          {[
+            { id: 'winners', label: 'Ganadores' },
+            { id: 'losers', label: 'Perdedores' },
+            { id: 'final', label: 'Gran Final' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setDoubleElimView(tab.id)}
+              className={`min-h-[36px] rounded-lg px-2 py-1.5 text-[11px] font-extrabold uppercase transition ${
+                doubleElimView === tab.id
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#184234] classic:text-white'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="space-y-4">
+          {groupedByRound.map((grp) => (
+            <div
+              key={grp.roundNumber}
+              className="border-y border-slate-200/80 dark:border-white/[0.08] classic:border-[#184234]/20"
+            >
+              <div className="border-b border-slate-200/80 py-2 dark:border-white/[0.08]">
+                <h3 className="text-sm font-black text-slate-900 uppercase dark:text-white">
+                  {grp.roundName}
+                </h3>
+              </div>
+              <div className="divide-y divide-slate-200/60 dark:divide-white/[0.06]">
+                {grp.items.map((m) => renderLeagueMatchItem(m))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   const regularMatches = matches.filter((m) => !m.is_bye);
   const completedRegularMatches = regularMatches.filter(
     (m) => m.status === 'completed'
@@ -1231,8 +1593,33 @@ export default function TournamentMatchesTab({
         )
       : 0;
 
+  const currentSwissRound = matches.reduce(
+    (max, m) => Math.max(max, m.round_number || 0),
+    0
+  );
+  const targetSwissRounds = Number(tournament?.config?.swiss_rounds) || 3;
+  const allCurrentSwissDone =
+    effectiveFormat === 'swiss' &&
+    matches.length > 0 &&
+    matches.every((m) => m.status === 'completed');
+
   const headerControls = (
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/75 px-4 py-3 backdrop-blur-xs dark:border-slate-800 dark:bg-slate-900/60">
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-3 dark:border-white/[0.08]">
+      {effectiveFormat === 'swiss' &&
+        isAdmin &&
+        onGenerateNextSwissRound &&
+        allCurrentSwissDone &&
+        currentSwissRound < targetSwissRounds && (
+          <button
+            type="button"
+            disabled={generating}
+            onClick={onGenerateNextSwissRound}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-violet-600 px-3.5 py-1.5 text-xs font-extrabold text-white uppercase shadow-sm hover:bg-violet-700 disabled:opacity-50 dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:bg-[#C85A38] classic:text-white"
+          >
+            <Play className="h-3.5 w-3.5" />
+            <span>Generar Ronda Suiza {currentSwissRound + 1}</span>
+          </button>
+        )}
       <div className="flex flex-1 flex-col gap-1.5 sm:max-w-xs">
         <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-600 tabular-nums dark:text-slate-300">
           <span className="flex items-center gap-1.5">

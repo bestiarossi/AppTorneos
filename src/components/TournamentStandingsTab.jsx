@@ -8,7 +8,15 @@ import {
   Users,
 } from 'lucide-react';
 import { resolveParticipantAvatar } from '../utils/avatarUpload';
+import {
+  computeAmericanoStandings,
+  computeDoubleEliminationStandings,
+  computeFreeForAllStandings,
+  computeLeagueTitleScenarios,
+  computeSwissStandings,
+} from '../utils/extendedFormatsEngine';
 import { getKnockoutSeriesStatus } from '../utils/tournamentEngine';
+import { getEffectiveFormat } from '../utils/tournamentFormats';
 import Avatar from './Avatar';
 import PlayerBadges from './PlayerBadges';
 import WhatsAppShareButton from './WhatsAppShareButton';
@@ -21,8 +29,40 @@ export default function TournamentStandingsTab({
   currentUserId,
   badgesMap = null,
 }) {
-  const format = tournament?.format || 'league';
+  const format = getEffectiveFormat(tournament);
   const hasLeagueTiebreaker = Boolean(tournament?.config?.league_tiebreaker);
+
+  const doubleElimStandings = useMemo(() => {
+    if (format !== 'double_elimination') return [];
+    return computeDoubleEliminationStandings(participants, matches);
+  }, [format, participants, matches]);
+
+  const swissStandings = useMemo(() => {
+    if (format !== 'swiss') return [];
+    return computeSwissStandings(participants, matches);
+  }, [format, participants, matches]);
+
+  const americanoStandings = useMemo(() => {
+    if (format !== 'americano') return [];
+    return computeAmericanoStandings(
+      participants,
+      tournament?.config?.americano_rounds || []
+    );
+  }, [format, participants, tournament?.config?.americano_rounds]);
+
+  const ffaStandings = useMemo(() => {
+    if (format !== 'free_for_all') return [];
+    return computeFreeForAllStandings(
+      participants,
+      tournament?.config?.ffa_rounds || [],
+      tournament?.config?.ffa_sort_order || 'desc'
+    );
+  }, [
+    format,
+    participants,
+    tournament?.config?.ffa_rounds,
+    tournament?.config?.ffa_sort_order,
+  ]);
 
   const leagueStandings = useMemo(() => {
     if (format !== 'league') return [];
@@ -319,6 +359,29 @@ export default function TournamentStandingsTab({
           `${row.rank}. ${medal}${row.participant.name} — *${row.points} pts* (${row.played} PJ, DG ${dg})`
         );
       });
+    } else if (format === 'double_elimination') {
+      doubleElimStandings.forEach((row) => {
+        lines.push(`${row.rank}. ${row.participant.name} — ${row.statusLabel}`);
+      });
+    } else if (format === 'swiss') {
+      swissStandings.forEach((row) => {
+        lines.push(
+          `${row.rank}. ${row.participant.name} — *${row.points} pts* (Buchholz ${row.buchholz})`
+        );
+      });
+    } else if (format === 'americano') {
+      americanoStandings.forEach((row) => {
+        lines.push(
+          `${row.rank}. ${row.participant.name} — *${row.points} pts* (Diff ${row.diff >= 0 ? `+${row.diff}` : row.diff})`
+        );
+      });
+    } else if (format === 'free_for_all') {
+      const unit = tournament?.config?.ffa_unit || 'pts';
+      ffaStandings.forEach((row) => {
+        lines.push(
+          `${row.rank}. ${row.participant.name} — *${row.total} ${unit}* (${row.roundsPlayed} rondas)`
+        );
+      });
     } else if (format === 'knockout') {
       knockoutStandings.forEach((row) => {
         lines.push(
@@ -350,8 +413,292 @@ export default function TournamentStandingsTab({
     );
   }
 
+  const titleScenario = useMemo(() => {
+    if (format === 'league') {
+      return computeLeagueTitleScenarios(leagueStandings, matches);
+    }
+    if (format === 'swiss') {
+      return computeLeagueTitleScenarios(swissStandings, matches);
+    }
+    return null;
+  }, [format, leagueStandings, swissStandings, matches]);
+
+  const ffaUnit = tournament?.config?.ffa_unit || 'pts';
+
   return (
     <div className="space-y-3">
+      {format === 'double_elimination' && (
+        <div className="overflow-x-auto border-y border-slate-200/80 dark:border-white/[0.08] classic:border-[#184234]/20">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200/80 text-[10px] font-bold uppercase tracking-wider text-slate-500 sm:text-[11px] dark:border-white/[0.08] dark:text-slate-400">
+                <th className="w-10 px-1.5 py-2.5 text-center sm:w-12 sm:px-3">Pos</th>
+                <th className="px-2 py-2.5 sm:px-3">Competidor</th>
+                <th className="px-2 py-2.5 sm:px-3">Llave / Estado</th>
+                <th className="px-1.5 py-2.5 text-center">G-P</th>
+                <th className="px-2 py-2.5 text-right sm:px-3">DG</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200/60 tabular-nums dark:divide-white/[0.06]">
+              {doubleElimStandings.map((row) => {
+                const isMine =
+                  Boolean(currentUserId) && row.participant.user_id === currentUserId;
+                return (
+                  <tr
+                    key={row.participant.id}
+                    className={
+                      isMine
+                        ? 'bg-emerald-50/60 dark:bg-emerald-500/12'
+                        : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/50'
+                    }
+                  >
+                    <td className="px-1.5 py-2.5 text-center font-black text-slate-700 sm:px-3 dark:text-slate-200">
+                      {row.rank}
+                    </td>
+                    <td className="px-2 py-2.5 sm:px-3">
+                      <div className="flex items-center gap-2">
+                        <Avatar
+                          name={row.participant.name}
+                          url={resolveParticipantAvatar(row.participant)}
+                          size="sm"
+                          highlight={isMine}
+                        />
+                        <span className="truncate font-bold text-slate-900 dark:text-slate-100">
+                          {row.participant.name}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-2 py-2.5 sm:px-3">
+                      <span
+                        className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                          row.finalPlace === 1
+                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200'
+                            : row.isEliminated
+                            ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                            : row.statusLabel === 'Llave Perdedores'
+                            ? 'bg-orange-100 text-orange-800 dark:bg-orange-500/20 dark:text-orange-300'
+                            : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
+                        }`}
+                      >
+                        {row.statusLabel}
+                      </span>
+                    </td>
+                    <td className="px-1.5 py-2.5 text-center text-xs font-bold text-slate-600 dark:text-slate-300">
+                      {row.won}-{row.lost}
+                    </td>
+                    <td className="px-2 py-2.5 text-right text-xs font-bold text-slate-700 sm:px-3 dark:text-slate-200">
+                      {row.goalDiff > 0 ? `+${row.goalDiff}` : row.goalDiff}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {format === 'swiss' && (
+        <div className="overflow-x-auto border-y border-slate-200/80 dark:border-white/[0.08] classic:border-[#184234]/20">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200/80 text-[10px] font-bold uppercase tracking-wider text-slate-500 sm:text-[11px] dark:border-white/[0.08] dark:text-slate-400">
+                <th className="w-10 px-1.5 py-2.5 text-center sm:w-12 sm:px-3">Pos</th>
+                <th className="px-2 py-2.5 sm:px-3">Competidor</th>
+                <th className="px-1.5 py-2.5 text-center">PJ</th>
+                <th className="px-1.5 py-2.5 text-center">G</th>
+                <th className="px-1.5 py-2.5 text-center">E</th>
+                <th className="px-1.5 py-2.5 text-center">P</th>
+                <th className="px-1.5 py-2.5 text-center" title="Desempate Buchholz">
+                  BH
+                </th>
+                <th className="px-2 py-2.5 text-right sm:px-3.5">Pts</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200/60 tabular-nums dark:divide-white/[0.06]">
+              {swissStandings.map((row) => {
+                const isMine =
+                  Boolean(currentUserId) && row.participant.user_id === currentUserId;
+                return (
+                  <tr
+                    key={row.participant.id}
+                    className={
+                      isMine
+                        ? 'bg-emerald-50/60 dark:bg-emerald-500/12'
+                        : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/50'
+                    }
+                  >
+                    <td className="px-1.5 py-2.5 text-center font-black text-slate-700 sm:px-3 dark:text-slate-200">
+                      {row.rank}
+                    </td>
+                    <td className="px-2 py-2.5 sm:px-3">
+                      <div className="flex items-center gap-2">
+                        <Avatar
+                          name={row.participant.name}
+                          url={resolveParticipantAvatar(row.participant)}
+                          size="sm"
+                          highlight={isMine}
+                        />
+                        <span className="truncate font-bold text-slate-900 dark:text-slate-100">
+                          {row.participant.name}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-1.5 py-2.5 text-center text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      {row.played}
+                    </td>
+                    <td className="px-1.5 py-2.5 text-center text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                      {row.won}
+                    </td>
+                    <td className="px-1.5 py-2.5 text-center text-xs text-slate-500">
+                      {row.drawn}
+                    </td>
+                    <td className="px-1.5 py-2.5 text-center text-xs text-rose-600 dark:text-rose-400">
+                      {row.lost}
+                    </td>
+                    <td className="px-1.5 py-2.5 text-center text-xs font-bold text-violet-700 dark:text-violet-300">
+                      {row.buchholz}
+                    </td>
+                    <td className="px-2 py-2.5 text-right sm:px-3.5">
+                      <span className="inline-flex rounded-lg bg-emerald-500/15 px-2 py-0.5 text-sm font-black text-emerald-700 dark:text-emerald-300">
+                        {row.points}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {format === 'americano' && (
+        <div className="overflow-x-auto border-y border-slate-200/80 dark:border-white/[0.08] classic:border-[#184234]/20">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200/80 text-[10px] font-bold uppercase tracking-wider text-slate-500 sm:text-[11px] dark:border-white/[0.08] dark:text-slate-400">
+                <th className="w-10 px-1.5 py-2.5 text-center sm:w-12 sm:px-3">Pos</th>
+                <th className="px-2 py-2.5 sm:px-3">Jugador</th>
+                <th className="px-1.5 py-2.5 text-center">PJ</th>
+                <th className="px-1.5 py-2.5 text-center">G</th>
+                <th className="px-1.5 py-2.5 text-center">P</th>
+                <th className="px-1.5 py-2.5 text-center">Diff</th>
+                <th className="px-2 py-2.5 text-right sm:px-3.5">Pts</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200/60 tabular-nums dark:divide-white/[0.06]">
+              {americanoStandings.map((row) => {
+                const isMine =
+                  Boolean(currentUserId) && row.participant.user_id === currentUserId;
+                return (
+                  <tr
+                    key={row.participant.id}
+                    className={
+                      isMine
+                        ? 'bg-emerald-50/60 dark:bg-emerald-500/12'
+                        : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/50'
+                    }
+                  >
+                    <td className="px-1.5 py-2.5 text-center font-black text-slate-700 sm:px-3 dark:text-slate-200">
+                      {row.rank}
+                    </td>
+                    <td className="px-2 py-2.5 sm:px-3">
+                      <div className="flex items-center gap-2">
+                        <Avatar
+                          name={row.participant.name}
+                          url={resolveParticipantAvatar(row.participant)}
+                          size="sm"
+                          highlight={isMine}
+                        />
+                        <span className="truncate font-bold text-slate-900 dark:text-slate-100">
+                          {row.participant.name}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-1.5 py-2.5 text-center text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      {row.played}
+                    </td>
+                    <td className="px-1.5 py-2.5 text-center text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                      {row.won}
+                    </td>
+                    <td className="px-1.5 py-2.5 text-center text-xs text-rose-600 dark:text-rose-400">
+                      {row.lost}
+                    </td>
+                    <td className="px-1.5 py-2.5 text-center text-xs font-bold text-slate-700 dark:text-slate-200">
+                      {row.diff > 0 ? `+${row.diff}` : row.diff}
+                    </td>
+                    <td className="px-2 py-2.5 text-right sm:px-3.5">
+                      <span className="inline-flex rounded-lg bg-emerald-500/15 px-2 py-0.5 text-sm font-black text-emerald-700 dark:text-emerald-300">
+                        {row.points}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {format === 'free_for_all' && (
+        <div className="overflow-x-auto border-y border-slate-200/80 dark:border-white/[0.08] classic:border-[#184234]/20">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200/80 text-[10px] font-bold uppercase tracking-wider text-slate-500 sm:text-[11px] dark:border-white/[0.08] dark:text-slate-400">
+                <th className="w-10 px-1.5 py-2.5 text-center sm:w-12 sm:px-3">Pos</th>
+                <th className="px-2 py-2.5 sm:px-3">Participante</th>
+                <th className="px-1.5 py-2.5 text-center">Rondas</th>
+                <th className="px-1.5 py-2.5 text-center">Mejor</th>
+                <th className="px-2 py-2.5 text-right sm:px-3.5">Total ({ffaUnit})</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200/60 tabular-nums dark:divide-white/[0.06]">
+              {ffaStandings.map((row) => {
+                const isMine =
+                  Boolean(currentUserId) && row.participant.user_id === currentUserId;
+                return (
+                  <tr
+                    key={row.participant.id}
+                    className={
+                      isMine
+                        ? 'bg-emerald-50/60 dark:bg-emerald-500/12'
+                        : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/50'
+                    }
+                  >
+                    <td className="px-1.5 py-2.5 text-center font-black text-slate-700 sm:px-3 dark:text-slate-200">
+                      {row.rank}
+                    </td>
+                    <td className="px-2 py-2.5 sm:px-3">
+                      <div className="flex items-center gap-2">
+                        <Avatar
+                          name={row.participant.name}
+                          url={resolveParticipantAvatar(row.participant)}
+                          size="sm"
+                          highlight={isMine}
+                        />
+                        <span className="truncate font-bold text-slate-900 dark:text-slate-100">
+                          {row.participant.name}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-1.5 py-2.5 text-center text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      {row.roundsPlayed}
+                    </td>
+                    <td className="px-1.5 py-2.5 text-center text-xs font-bold text-sky-700 dark:text-sky-300">
+                      {row.best !== null ? row.best : '—'}
+                    </td>
+                    <td className="px-2 py-2.5 text-right sm:px-3.5">
+                      <span className="inline-flex rounded-lg bg-emerald-500/15 px-2 py-0.5 text-sm font-black text-emerald-700 dark:text-emerald-300">
+                        {row.total}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {format === 'league' && (
         <div className="overflow-x-auto border-y border-slate-200/80 dark:border-white/[0.08] classic:border-[#1E4638]/25">
           <table className="w-full border-collapse text-left text-sm">
@@ -693,6 +1040,21 @@ export default function TournamentStandingsTab({
               </motion.div>
             );
           })}
+        </div>
+      )}
+
+      {/* Escenario de título ("¿Qué necesito para salir campeón?") */}
+      {titleScenario && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs dark:border-amber-500/30 dark:bg-amber-500/10 classic:border-[#C68B2C]/35 classic:bg-[#FBF0D1]/70">
+          <Trophy className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300 classic:text-[#7A4F0D]" />
+          <div className="min-w-0">
+            <p className="font-extrabold text-slate-900 dark:text-white classic:text-[#132E25]">
+              {titleScenario.headline}
+            </p>
+            <p className="mt-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 classic:text-[#425E53]">
+              {titleScenario.detail}
+            </p>
+          </div>
         </div>
       )}
 

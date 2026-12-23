@@ -1454,11 +1454,239 @@ export function computeTournamentSummary({
       }
     : null;
 
+  // ===== FACTOR CLUTCH (Finales / Semifinales) & QUÍMICA DE DUPLAS =====
+  const clutchByPlayer = new Map();
+  const ensureClutch = (pId) => {
+    if (!clutchByPlayer.has(pId)) {
+      clutchByPlayer.set(pId, {
+        finalsPlayed: 0,
+        finalsWon: 0,
+        finalsLost: 0,
+        runnerUpCount: 0,
+      });
+    }
+    return clutchByPlayer.get(pId);
+  };
+
+  // Analizar partidos decisivos (Final, Gran Final, Semifinal)
+  const allMatchPool =
+    format === 'custom'
+      ? (subMatches || []).map((m) => ({
+          ...m,
+          _isSub: true,
+        }))
+      : matches || [];
+
+  const entryMembersMap = new Map();
+  (subEntryMembers || []).forEach((em) => {
+    if (!entryMembersMap.has(em.entry_id)) entryMembersMap.set(em.entry_id, []);
+    entryMembersMap.get(em.entry_id).push(em.participant_id);
+  });
+  (subEntries || []).forEach((e) => {
+    if (e.participant_id && !entryMembersMap.has(e.id)) {
+      entryMembersMap.set(e.id, [e.participant_id]);
+    }
+  });
+
+  allMatchPool.forEach((m) => {
+    if (m.status !== 'completed' || m.is_bye) return;
+    const rn = String(m.round_name || '').toLowerCase();
+    const isDecisive =
+      rn.includes('final') || rn.includes('semifinal') || rn.includes('3.º');
+    if (!isDecisive) return;
+
+    const idsA = m._isSub
+      ? entryMembersMap.get(m.entry_a_id) || []
+      : m.participant_a_id
+      ? [m.participant_a_id]
+      : [];
+    const idsB = m._isSub
+      ? entryMembersMap.get(m.entry_b_id) || []
+      : m.participant_b_id
+      ? [m.participant_b_id]
+      : [];
+    if (idsA.length === 0 || idsB.length === 0) return;
+
+    const sA = m.score_a !== null ? Number(m.score_a) : null;
+    const sB = m.score_b !== null ? Number(m.score_b) : null;
+    const wId = m._isSub ? m.winner_entry_id : m.winner_id;
+    const aWon =
+      (wId && wId === (m._isSub ? m.entry_a_id : m.participant_a_id)) ||
+      (sA !== null && sB !== null && sA > sB);
+    const bWon =
+      (wId && wId === (m._isSub ? m.entry_b_id : m.participant_b_id)) ||
+      (sA !== null && sB !== null && sB > sA);
+    if (!aWon && !bWon) return;
+
+    idsA.forEach((pId) => {
+      const c = ensureClutch(pId);
+      c.finalsPlayed += 1;
+      if (aWon) c.finalsWon += 1;
+      else c.finalsLost += 1;
+    });
+    idsB.forEach((pId) => {
+      const c = ensureClutch(pId);
+      c.finalsPlayed += 1;
+      if (bWon) c.finalsWon += 1;
+      else c.finalsLost += 1;
+    });
+  });
+
+  // También contar segundos puestos (subcampeonatos) en subtorneos finalizados
+  if (format === 'custom') {
+    const completedSet = new Set(
+      (subtournaments || [])
+        .filter((s) => s.status === 'completed')
+        .map((s) => s.id)
+    );
+    (subEntries || []).forEach((e) => {
+      if (!completedSet.has(e.subtournament_id)) return;
+      const mIds = entryMembersMap.get(e.id) || [];
+      mIds.forEach((pId) => {
+        const c = ensureClutch(pId);
+        if (e.final_rank === 2) c.runnerUpCount += 1;
+      });
+    });
+  }
+
+  const clutchList = Array.from(clutchByPlayer.entries())
+    .map(([pId, c]) => {
+      const p = participantMap.get(pId);
+      if (!p) return null;
+      const winPct =
+        c.finalsPlayed > 0 ? Math.round((c.finalsWon / c.finalsPlayed) * 100) : 0;
+      return { participant: p, ...c, winPct };
+    })
+    .filter(Boolean);
+
+  const clutchKingRow = clutchList
+    .filter((c) => c.finalsWon > 0)
+    .sort((a, b) => b.finalsWon - a.finalsWon || b.winPct - a.winPct)[0];
+
+  const clutchKing = clutchKingRow
+    ? {
+        participant: clutchKingRow.participant,
+        headline: `${clutchKingRow.finalsWon}/${clutchKingRow.finalsPlayed} cruces decisivos ganados (${clutchKingRow.winPct}%)`,
+        detail: 'Se agranda en semifinales y finales.',
+      }
+    : null;
+
+  const runnerUpRow = clutchList
+    .filter((c) => c.runnerUpCount >= 2 || c.finalsLost >= 2)
+    .sort(
+      (a, b) =>
+        b.runnerUpCount + b.finalsLost - (a.runnerUpCount + a.finalsLost) ||
+        a.finalsWon - b.finalsWon
+    )[0];
+
+  const eternalRunnerUp = runnerUpRow
+    ? {
+        participant: runnerUpRow.participant,
+        headline:
+          runnerUpRow.runnerUpCount >= 2
+            ? `${runnerUpRow.runnerUpCount} subcampeonatos`
+            : `${runnerUpRow.finalsLost} finales/semis perdidas`,
+        detail: 'Siempre en la puerta de la gloria.',
+      }
+    : null;
+
+  // Química de duplas (Synergy): comparar % victorias jugando juntos vs promedio individual
+  const individualWinRate = new Map();
+  allStatsList.forEach((st) => {
+    const rate = st.pj > 0 ? (st.pg / st.pj) * 100 : 50;
+    individualWinRate.set(st.participant.id, rate);
+  });
+
+  const pairStats = new Map();
+  if (format === 'custom') {
+    (subMatches || []).forEach((m) => {
+      if (m.status !== 'completed' || m.is_bye) return;
+      const sA = m.score_a !== null ? Number(m.score_a) : null;
+      const sB = m.score_b !== null ? Number(m.score_b) : null;
+      const aWon =
+        (m.winner_entry_id && m.winner_entry_id === m.entry_a_id) ||
+        (sA !== null && sB !== null && sA > sB);
+      const bWon =
+        (m.winner_entry_id && m.winner_entry_id === m.entry_b_id) ||
+        (sA !== null && sB !== null && sB > sA);
+
+      const recordTeamPairs = (memberIds, won) => {
+        if (!memberIds || memberIds.length < 2) return;
+        for (let i = 0; i < memberIds.length; i += 1) {
+          for (let j = i + 1; j < memberIds.length; j += 1) {
+            const [p1, p2] = [memberIds[i], memberIds[j]].sort();
+            const key = `${p1}|${p2}`;
+            if (!pairStats.has(key)) {
+              pairStats.set(key, { p1, p2, played: 0, won: 0 });
+            }
+            const rec = pairStats.get(key);
+            rec.played += 1;
+            if (won) rec.won += 1;
+          }
+        }
+      };
+
+      recordTeamPairs(entryMembersMap.get(m.entry_a_id) || [], aWon);
+      recordTeamPairs(entryMembersMap.get(m.entry_b_id) || [], bWon);
+    });
+  }
+
+  const synergyRows = Array.from(pairStats.values())
+    .filter((rec) => rec.played >= 2)
+    .map((rec) => {
+      const playerA = participantMap.get(rec.p1);
+      const playerB = participantMap.get(rec.p2);
+      if (!playerA || !playerB) return null;
+      const togetherPct = Math.round((rec.won / rec.played) * 100);
+      const avgIndividual =
+        ((individualWinRate.get(rec.p1) ?? 50) +
+          (individualWinRate.get(rec.p2) ?? 50)) /
+        2;
+      const deltaPct = Math.round(togetherPct - avgIndividual);
+      return {
+        playerA,
+        playerB,
+        played: rec.played,
+        won: rec.won,
+        togetherPct,
+        deltaPct,
+      };
+    })
+    .filter(Boolean);
+
+  const bestSynergyRow = [...synergyRows]
+    .filter((s) => s.deltaPct > 0)
+    .sort((a, b) => b.deltaPct - a.deltaPct || b.togetherPct - a.togetherPct)[0];
+
+  const bestSynergy = bestSynergyRow
+    ? {
+        playerA: bestSynergyRow.playerA,
+        playerB: bestSynergyRow.playerB,
+        headline: `+${bestSynergyRow.deltaPct}% más victorias juntos (${bestSynergyRow.togetherPct}%)`,
+        detail: `${bestSynergyRow.won}G en ${bestSynergyRow.played} partidos compartiendo equipo.`,
+      }
+    : null;
+
+  const worstSynergyRow = [...synergyRows]
+    .filter((s) => s.deltaPct < 0)
+    .sort((a, b) => a.deltaPct - b.deltaPct || a.togetherPct - b.togetherPct)[0];
+
+  const worstSynergy = worstSynergyRow
+    ? {
+        playerA: worstSynergyRow.playerA,
+        playerB: worstSynergyRow.playerB,
+        headline: `${worstSynergyRow.deltaPct}% vs su promedio (${worstSynergyRow.togetherPct}% victorias)`,
+        detail: `${worstSynergyRow.won}G en ${worstSynergyRow.played} partidos juntos · ¡Mejor separarlos!`,
+      }
+    : null;
+
   const hasData =
     completedMatchesTotal > 0 ||
     podium.length > 0 ||
     Boolean(mvp) ||
     Boolean(woodenSpoon) ||
+    Boolean(clutchKing) ||
+    Boolean(bestSynergy) ||
     customMvps.length > 0 ||
     customWoodenSpoons.length > 0 ||
     categoryGoalMachines.length > 0 ||
@@ -1480,6 +1708,10 @@ export function computeTournamentSummary({
     sieveDefense,
     unbeatenStreak,
     rollerCoaster,
+    clutchKing,
+    eternalRunnerUp,
+    bestSynergy,
+    worstSynergy,
     categoryGoalMachines,
     biggestMatchByCategory,
     teamSubRecords,
