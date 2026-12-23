@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import {
+  POINTS_WEIGHT_PRESETS,
   SUBTOURNAMENT_CATEGORY_PRESETS,
   SUBTOURNAMENT_FORMAT_LIST,
   buildDefaultPointsScale,
@@ -72,6 +73,8 @@ export default function CreateSubtournamentModal({
   const [selectedParticipantIds, setSelectedParticipantIds] = useState([]);
   const [isTeamBased, setIsTeamBased] = useState(false);
   const [enabledStats, setEnabledStats] = useState([]);
+  const [pointsWeight, setPointsWeight] = useState('1');
+  const [hasManualPointsOverride, setHasManualPointsOverride] = useState(false);
   const [pointsScale, setPointsScale] = useState([]);
 
   const [submitting, setSubmitting] = useState(false);
@@ -107,7 +110,9 @@ export default function CreateSubtournamentModal({
     setSelectedParticipantIds(allIds);
     setIsTeamBased(false);
     setEnabledStats([]);
-    setPointsScale(buildDefaultPointsScale(allIds.length));
+    setPointsWeight('1');
+    setHasManualPointsOverride(false);
+    setPointsScale(buildDefaultPointsScale(allIds.length, [], 1));
     setError('');
     setSubmitting(false);
   }, [isOpen, participants]);
@@ -136,10 +141,23 @@ export default function CreateSubtournamentModal({
     ? Math.max(2, Math.floor(selectedParticipantIds.length / 2))
     : selectedParticipantIds.length;
 
+  const numericPointsWeight = useMemo(() => {
+    const parsed = Number.parseFloat(String(pointsWeight).replace(',', '.'));
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+  }, [pointsWeight]);
+
   useEffect(() => {
     if (!isOpen) return;
-    setPointsScale((prev) => buildDefaultPointsScale(competitorCount, prev));
-  }, [competitorCount, isOpen]);
+    if (hasManualPointsOverride) {
+      setPointsScale((prev) =>
+        buildDefaultPointsScale(competitorCount, prev, numericPointsWeight)
+      );
+    } else {
+      setPointsScale(
+        buildDefaultPointsScale(competitorCount, [], numericPointsWeight)
+      );
+    }
+  }, [competitorCount, numericPointsWeight, hasManualPointsOverride, isOpen]);
 
   const groupStageValidation = useMemo(() => {
     if (format !== 'group_stage') return null;
@@ -195,9 +213,19 @@ export default function CreateSubtournamentModal({
   }
 
   function handlePointInputChange(index, value) {
+    setHasManualPointsOverride(true);
     setPointsScale((prev) =>
       prev.map((item, idx) => (idx === index ? value : item))
     );
+  }
+
+  function handleSelectPointsWeight(nextWeight) {
+    const valStr = String(nextWeight);
+    setPointsWeight(valStr);
+    setHasManualPointsOverride(false);
+    const parsed = Number.parseFloat(valStr.replace(',', '.'));
+    const safeW = Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    setPointsScale(buildDefaultPointsScale(competitorCount, [], safeW));
   }
 
   async function handleSubmit(e) {
@@ -261,6 +289,7 @@ export default function CreateSubtournamentModal({
     let config = {
       is_team_based: effectiveTeamBased,
       enabled_stats: enabledStats,
+      points_weight: numericPointsWeight,
       ...(format !== dbFormat ? { format_mode: format } : {}),
       ...(effectiveTeamBased ? { selected_participant_ids: selectedParticipantIds } : {}),
       ...(cleanCategory ? { category: cleanCategory } : {}),
@@ -1108,19 +1137,87 @@ export default function CreateSubtournamentModal({
                 </div>
               </div>
 
-              {/* 5. Escala de puntos por puesto */}
+              {/* 5. Escala de puntos por puesto + Ponderación */}
               <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-950/45">
-                <div className="mb-2.5 flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
-                    Puntos al torneo general
-                  </span>
-                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    {isTeamBased
-                      ? 'Se ajustará según la cant. de equipos'
-                      : `${competitorCount} ${
-                          competitorCount === 1 ? 'competidor' : 'competidores'
-                        }`}
-                  </span>
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="block text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+                      Puntos al torneo general
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Todos suman puntos · Premia arriba y la regularidad, penaliza quedar último
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {hasManualPointsOverride && (
+                      <button
+                        type="button"
+                        onClick={() => handleSelectPointsWeight(pointsWeight)}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-50 dark:border-slate-700 dark:bg-slate-900 dark:text-emerald-400"
+                      >
+                        Restaurar escala
+                      </button>
+                    )}
+                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                      {isTeamBased
+                        ? 'Se ajustará según la cant. de equipos'
+                        : `${competitorCount} ${
+                            competitorCount === 1 ? 'competidor' : 'competidores'
+                          }`}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Selector de ponderación */}
+                <div className="mb-3 rounded-xl border border-slate-200/90 bg-white/90 p-3 dark:border-slate-800 dark:bg-slate-900/80">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                      Ponderación (importancia del subtorneo)
+                    </span>
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-black text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                      x{numericPointsWeight}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {POINTS_WEIGHT_PRESETS.map((preset) => {
+                      const active =
+                        Math.abs(numericPointsWeight - preset.value) < 0.001;
+                      return (
+                        <button
+                          key={preset.value}
+                          type="button"
+                          onClick={() => handleSelectPointsWeight(preset.value)}
+                          className={`min-h-[38px] rounded-xl border px-2.5 py-1 text-xs font-bold transition ${
+                            active
+                              ? 'border-emerald-500 bg-emerald-600 text-white shadow-2xs dark:border-[#CCFF00] dark:bg-[#CCFF00] dark:text-[#0B0E14] classic:border-[#1E4638] classic:bg-[#1E4638] classic:text-[#FBF5E8]'
+                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-200'
+                          }`}
+                        >
+                          <span>{preset.label}</span>
+                          <span className="ml-1 text-[10px] opacity-75">
+                            {preset.hint}
+                          </span>
+                        </button>
+                      );
+                    })}
+
+                    <div className="ml-auto flex items-center gap-1.5">
+                      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        Otro:
+                      </span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.25"
+                        min={0.25}
+                        max={10}
+                        value={pointsWeight}
+                        onChange={(e) => handleSelectPointsWeight(e.target.value)}
+                        aria-label="Ponderación personalizada"
+                        className="h-[38px] w-16 rounded-xl border border-slate-200 bg-slate-50 px-2 text-center font-mono text-sm font-black text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950/70 dark:text-white"
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 {competitorCount < 2 ? (

@@ -524,6 +524,13 @@ export default function CustomMatchdaysTab({
                                 {formatMeta.label}
                               </span>
 
+                              {Number(sub.config?.points_weight) > 0 &&
+                                Math.abs(Number(sub.config.points_weight) - 1) > 0.001 && (
+                                  <span className="inline-flex rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-black text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300">
+                                    x{Number(sub.config.points_weight)}
+                                  </span>
+                                )}
+
                               {subCategory && (
                                 <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300">
                                   <Tag className="h-2.5 w-2.5" />

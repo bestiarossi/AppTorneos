@@ -111,23 +111,57 @@ export function getSubtournamentFormatMeta(format, config = null) {
   );
 }
 
-export function buildDefaultPointsScale(count, existingScale = []) {
+export const POINTS_WEIGHT_PRESETS = [
+  { value: 0.5, label: 'x0.5', hint: 'Menor' },
+  { value: 1, label: 'x1', hint: 'Normal' },
+  { value: 1.5, label: 'x1.5', hint: 'Alta' },
+  { value: 2, label: 'x2', hint: 'Doble' },
+  { value: 3, label: 'x3', hint: 'Triple' },
+];
+
+/**
+ * Genera una escala de puntos para todos los participantes (1.º a N.º):
+ * - Todos suman puntos (>= 1).
+ * - Premia fuerte los primeros puestos (plus de podio arriba),
+ *   pero penaliza todavía más los últimos puestos (curva cóncava),
+ *   favoreciendo la regularidad (ej. para N=15: 2×7.º = 40 pts > 1.º + 13.º = 37 pts).
+ * - Multiplicable por `weight` (ponderación de importancia del subtorneo).
+ */
+export function buildDefaultPointsScale(count, existingScale = [], weight = 1) {
   const safeCount = Math.max(0, Number(count) || 0);
-  const scale = [];
-  for (let i = 0; i < safeCount; i += 1) {
-    if (
-      i < existingScale.length &&
-      existingScale[i] !== undefined &&
-      existingScale[i] !== null
-    ) {
-      scale.push(existingScale[i]);
-    } else {
-      scale.push(
-        i < DEFAULT_POINTS_TEMPLATE.length ? DEFAULT_POINTS_TEMPLATE[i] : 0
-      );
+  if (safeCount === 0) return [];
+
+  const parsedWeight = Number(weight);
+  const safeWeight =
+    Number.isFinite(parsedWeight) && parsedWeight > 0 ? parsedWeight : 1;
+
+  const computed = [];
+  if (safeCount === 1) {
+    computed.push(Math.max(1, Math.round(10 * safeWeight)));
+  } else {
+    const maxBase = Math.max(10, Math.round(safeCount * 2));
+    const minBase = 1;
+    for (let i = 0; i < safeCount; i += 1) {
+      const t = i / (safeCount - 1);
+      const concave = 1 - Math.pow(t, 2.0);
+      const podiumBonus = 0.28 * Math.exp(-8 * t);
+      const normalized = (concave + podiumBonus) / 1.28;
+      const baseVal = minBase + (maxBase - minBase) * normalized;
+      computed.push(Math.max(1, Math.round(baseVal * safeWeight)));
     }
   }
-  return scale;
+
+  if (!Array.isArray(existingScale) || existingScale.length === 0) {
+    return computed;
+  }
+
+  return computed.map((fallbackVal, idx) =>
+    idx < existingScale.length &&
+    existingScale[idx] !== undefined &&
+    existingScale[idx] !== null
+      ? existingScale[idx]
+      : fallbackVal
+  );
 }
 
 export function getPointsForRank(pointsScale, rank) {

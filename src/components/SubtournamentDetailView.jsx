@@ -364,7 +364,8 @@ export default function SubtournamentDetailView({
 
       const nextPointsScale = buildDefaultPointsScale(
         createdEntries.length,
-        subtournament.points_scale
+        [],
+        Number(subtournament.config?.points_weight) || 1
       );
       await supabase
         .from('subtournaments')
@@ -1063,6 +1064,12 @@ export default function SubtournamentDetailView({
               >
                 {formatMeta.label}
               </span>
+              {Number(subtournament.config?.points_weight) > 0 &&
+                Math.abs(Number(subtournament.config.points_weight) - 1) > 0.001 && (
+                  <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 font-mono text-[11px] font-black text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300">
+                    Peso x{Number(subtournament.config.points_weight)}
+                  </span>
+                )}
               {currentCategory && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300">
                   <Tag className="h-3 w-3" />
