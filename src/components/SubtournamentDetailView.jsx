@@ -37,6 +37,10 @@ import {
   buildGroupStageProgressionPatches,
   getKnockoutSeriesStatus,
 } from '../utils/tournamentEngine';
+import {
+  buildDoubleEliminationProgressionPatches,
+  generateSwissNextRoundMatches,
+} from '../utils/extendedFormatsEngine';
 import { buildSubtournamentWhatsAppText } from '../utils/whatsappShare';
 import Avatar from './Avatar';
 import FinalizeSubtournamentModal from './FinalizeSubtournamentModal';
@@ -156,7 +160,8 @@ export default function SubtournamentDetailView({
     [onBroadcastLiveDraw, isAdmin, subtournament?.tournament_id]
   );
 
-  const formatMeta = getSubtournamentFormatMeta(subtournament.format);
+  const effectiveFormat = subtournament.config?.format_mode || subtournament.format;
+  const formatMeta = getSubtournamentFormatMeta(subtournament.format, subtournament.config);
   const currentCategory = getSubtournamentCategory(subtournament);
   const pointsScale = Array.isArray(subtournament.points_scale)
     ? subtournament.points_scale
@@ -367,9 +372,11 @@ export default function SubtournamentDetailView({
         .eq('id', subtournament.id);
 
       if (
-        subtournament.format === 'league' ||
-        subtournament.format === 'knockout' ||
-        subtournament.format === 'group_stage'
+        effectiveFormat === 'league' ||
+        effectiveFormat === 'knockout' ||
+        effectiveFormat === 'group_stage' ||
+        effectiveFormat === 'double_elimination' ||
+        effectiveFormat === 'swiss'
       ) {
         const matchPayloads = generateSubtournamentMatches(
           subtournament,
@@ -422,7 +429,36 @@ export default function SubtournamentDetailView({
   }
 
   async function syncSubKnockoutProgression(latestRows) {
-    if (subtournament.format === 'knockout') {
+    if (effectiveFormat === 'double_elimination') {
+      const adapted = adaptSubMatchesToMatches(latestRows);
+      const patches = buildDoubleEliminationProgressionPatches(adapted);
+      if (patches.length > 0) {
+        await Promise.all(
+          patches.map(({ id, ...patch }) => {
+            const mappedPatch = { ...patch };
+            if ('participant_a_id' in mappedPatch) {
+              mappedPatch.entry_a_id = mappedPatch.participant_a_id;
+              delete mappedPatch.participant_a_id;
+            }
+            if ('participant_b_id' in mappedPatch) {
+              mappedPatch.entry_b_id = mappedPatch.participant_b_id;
+              delete mappedPatch.participant_b_id;
+            }
+            if ('winner_id' in mappedPatch) {
+              mappedPatch.winner_entry_id = mappedPatch.winner_id;
+              delete mappedPatch.winner_id;
+            }
+            return supabase
+              .from('subtournament_matches')
+              .update(mappedPatch)
+              .eq('id', id);
+          })
+        );
+      }
+      return;
+    }
+
+    if (effectiveFormat === 'knockout') {
       const regularMaxRound = latestRows
         .filter((m) => m.round_name !== 'Tercer puesto')
         .reduce((max, m) => Math.max(max, m.round_number), 0);
@@ -589,6 +625,73 @@ export default function SubtournamentDetailView({
       setActionError(err?.message || 'No se pudieron generar los cruces.');
     } finally {
       setGenerating(false);
+    }
+  }
+
+  async function handleGenerateNextSwissRound() {
+    if (!canEdit) return;
+    setActionError('');
+    setGenerating(true);
+
+    try {
+      const nextRows = generateSwissNextRoundMatches(
+        pseudoTournament,
+        adaptedEntries,
+        adaptedMatches
+      );
+      if (nextRows.length > 0) {
+        const mapped = nextRows.map((m) => ({
+          subtournament_id: subtournament.id,
+          round_number: m.round_number,
+          round_name: m.round_name,
+          match_order: m.match_order,
+          leg: m.leg || 1,
+          stage: m.stage || 'swiss',
+          group_name: m.group_name || null,
+          entry_a_id: m.participant_a_id,
+          entry_b_id: m.participant_b_id,
+          score_a: m.score_a ?? null,
+          score_b: m.score_b ?? null,
+          is_draw: Boolean(m.is_draw),
+          winner_entry_id: m.winner_id ?? null,
+          status: m.status || 'pending',
+        }));
+
+        const { error: insertError } = await supabase
+          .from('subtournament_matches')
+          .insert(mapped);
+
+        if (insertError) throw insertError;
+        await onRefreshData();
+      }
+    } catch (err) {
+      setActionError(
+        err?.message || 'No se pudo generar la siguiente ronda suiza.'
+      );
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  async function handleUpdateSubConfig(configPatch) {
+    if (!canEdit) return;
+    setActionError('');
+    try {
+      const nextConfig = {
+        ...(subtournament.config || {}),
+        ...configPatch,
+      };
+      const { error: updErr } = await supabase
+        .from('subtournaments')
+        .update({ config: nextConfig })
+        .eq('id', subtournament.id);
+
+      if (updErr) throw updErr;
+      await onRefreshData();
+    } catch (err) {
+      setActionError(
+        err?.message || 'No se pudo guardar la configuración del subtorneo.'
+      );
     }
   }
 
@@ -843,10 +946,14 @@ export default function SubtournamentDetailView({
   );
 
   const matchModalFormat =
-    subtournament.format === 'group_stage'
+    effectiveFormat === 'group_stage'
       ? matchModalState.match?.stage === 'group'
         ? 'league'
         : 'knockout'
+      : effectiveFormat === 'double_elimination'
+      ? 'knockout'
+      : effectiveFormat === 'swiss'
+      ? 'league'
       : subtournament.format;
 
   const statsTabLabel =
@@ -1344,6 +1451,8 @@ export default function SubtournamentDetailView({
               generating={generating}
               mutatingElimination={mutatingElimination}
               onGenerateMatches={handleGenerateMatches}
+              onGenerateNextSwissRound={handleGenerateNextSwissRound}
+              onUpdateTournamentConfig={handleUpdateSubConfig}
               onOpenMatchModal={(match, siblingLeg) =>
                 setMatchModalState({
                   isOpen: true,

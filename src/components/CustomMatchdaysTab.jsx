@@ -487,7 +487,7 @@ export default function CustomMatchdaysTab({
                 ) : (
                   <div className="-mx-3 divide-y divide-slate-200/80 border-y border-slate-200/80 sm:mx-0 dark:divide-white/[0.07] dark:border-white/[0.08] classic:divide-[#184234]/12 classic:border-[#184234]/15">
                     {mdSubs.map((sub) => {
-                      const formatMeta = getSubtournamentFormatMeta(sub.format);
+                      const formatMeta = getSubtournamentFormatMeta(sub.format, sub.config);
                       const subCategory = getSubtournamentCategory(sub);
                       const entries = entriesBySubId.get(sub.id) || [];
                       const isTeamBased = Boolean(sub.config?.is_team_based);

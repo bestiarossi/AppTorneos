@@ -24,6 +24,7 @@ import {
 } from '../utils/customTournamentEngine';
 import { INDIVIDUAL_STATS_CATALOG } from '../utils/playerStatsUtils';
 import { validateGroupStageConfig } from '../utils/tournamentEngine';
+import { generateAmericanoRounds } from '../utils/extendedFormatsEngine';
 
 const MEETINGS_PRESETS = [
   { value: 1, label: '1 vuelta' },
@@ -62,6 +63,12 @@ export default function CreateSubtournamentModal({
   const [groupHomeAndAway, setGroupHomeAndAway] = useState(false);
   const [koHomeAndAway, setKoHomeAndAway] = useState(false);
 
+  // Opciones para los formatos nuevos (Suizo, Americano, Puntaje Directo)
+  const [swissRounds, setSwissRounds] = useState('3');
+  const [americanoRoundsCount, setAmericanoRoundsCount] = useState('4');
+  const [ffaSortOrder, setFfaSortOrder] = useState('desc');
+  const [ffaUnit, setFfaUnit] = useState('pts');
+
   const [selectedParticipantIds, setSelectedParticipantIds] = useState([]);
   const [isTeamBased, setIsTeamBased] = useState(false);
   const [enabledStats, setEnabledStats] = useState([]);
@@ -93,6 +100,10 @@ export default function CreateSubtournamentModal({
     setBestThirdsDest('direct');
     setGroupHomeAndAway(false);
     setKoHomeAndAway(false);
+    setSwissRounds('3');
+    setAmericanoRoundsCount('4');
+    setFfaSortOrder('desc');
+    setFfaUnit('pts');
     setSelectedParticipantIds(allIds);
     setIsTeamBased(false);
     setEnabledStats([]);
@@ -209,6 +220,20 @@ export default function CreateSubtournamentModal({
       return;
     }
 
+    if (
+      format === 'double_elimination' &&
+      !isTeamBased &&
+      selectedParticipantIds.length < 3
+    ) {
+      setError('Doble Eliminación requiere al menos 3 participantes.');
+      return;
+    }
+
+    if (format === 'americano' && selectedParticipantIds.length < 4) {
+      setError('El formato Americano requiere al menos 4 participantes para rotar parejas 2v2.');
+      return;
+    }
+
     const parsedScale = [];
     for (let i = 0; i < competitorCount; i += 1) {
       const rawVal = pointsScale[i];
@@ -223,11 +248,21 @@ export default function CreateSubtournamentModal({
     }
 
     const cleanCategory = category.trim() || null;
+    const effectiveTeamBased =
+      format === 'americano' || format === 'free_for_all' ? false : isTeamBased;
+
+    const dbFormat =
+      format === 'double_elimination'
+        ? 'knockout'
+        : format === 'swiss' || format === 'americano' || format === 'free_for_all'
+        ? 'league'
+        : format;
 
     let config = {
-      is_team_based: isTeamBased,
+      is_team_based: effectiveTeamBased,
       enabled_stats: enabledStats,
-      ...(isTeamBased ? { selected_participant_ids: selectedParticipantIds } : {}),
+      ...(format !== dbFormat ? { format_mode: format } : {}),
+      ...(effectiveTeamBased ? { selected_participant_ids: selectedParticipantIds } : {}),
       ...(cleanCategory ? { category: cleanCategory } : {}),
     };
 
@@ -241,7 +276,26 @@ export default function CreateSubtournamentModal({
       config.league_tiebreaker = leagueTiebreaker;
     } else if (format === 'knockout') {
       config.home_and_away = homeAndAway;
-      config.third_place = thirdPlace && (isTeamBased || competitorCount >= 4);
+      config.third_place = thirdPlace && (effectiveTeamBased || competitorCount >= 4);
+    } else if (format === 'double_elimination') {
+      config.home_and_away = false;
+    } else if (format === 'swiss') {
+      const sr = Math.max(
+        1,
+        Math.min(12, Number.parseInt(swissRounds || '3', 10) || 3)
+      );
+      config.swiss_rounds = sr;
+    } else if (format === 'americano') {
+      const ar = Math.max(
+        1,
+        Math.min(15, Number.parseInt(americanoRoundsCount || '4', 10) || 4)
+      );
+      config.americano_rounds_count = ar;
+      config.americano_rounds = [];
+    } else if (format === 'free_for_all') {
+      config.ffa_sort_order = ffaSortOrder === 'asc' ? 'asc' : 'desc';
+      config.ffa_unit = (ffaUnit || 'pts').trim().slice(0, 12) || 'pts';
+      config.ffa_rounds = [];
     } else if (format === 'group_stage') {
       const gc = Math.max(1, Number.parseInt(groupCount || '2', 10) || 2);
       const dp = Math.max(0, Number.parseInt(directPerGroup || '2', 10) || 0);
@@ -273,7 +327,7 @@ export default function CreateSubtournamentModal({
           matchday_id: matchday.id,
           name: cleanName,
           category: cleanCategory,
-          format,
+          format: dbFormat,
           config,
           points_scale: parsedScale,
           status: 'active',
@@ -307,7 +361,7 @@ export default function CreateSubtournamentModal({
         }
       }
 
-      if (!isTeamBased) {
+      if (!effectiveTeamBased) {
         const entryPayloads = selectedParticipantIds.map((pId) => ({
           subtournament_id: createdSub.id,
           entry_name: participantMap.get(pId)?.name || 'Jugador',
@@ -342,7 +396,9 @@ export default function CreateSubtournamentModal({
         if (
           format === 'league' ||
           format === 'knockout' ||
-          format === 'group_stage'
+          format === 'group_stage' ||
+          format === 'double_elimination' ||
+          format === 'swiss'
         ) {
           const matchPayloads = generateSubtournamentMatches(
             createdSub,
@@ -355,6 +411,19 @@ export default function CreateSubtournamentModal({
 
             if (matchesError) throw matchesError;
           }
+        } else if (format === 'americano' && createdEntries.length >= 4) {
+          const adaptedForAmericano = createdEntries.map((entry) => ({
+            id: entry.id,
+            name: entry.entry_name,
+          }));
+          const rounds = generateAmericanoRounds(
+            adaptedForAmericano,
+            config.americano_rounds_count || 4
+          );
+          await supabase
+            .from('subtournaments')
+            .update({ config: { ...config, americano_rounds: rounds } })
+            .eq('id', createdSub.id);
         }
       }
 
@@ -502,7 +571,15 @@ export default function CreateSubtournamentModal({
                         <button
                           key={item.value}
                           type="button"
-                          onClick={() => setFormat(item.value)}
+                          onClick={() => {
+                            setFormat(item.value);
+                            if (
+                              item.value === 'americano' ||
+                              item.value === 'free_for_all'
+                            ) {
+                              setIsTeamBased(false);
+                            }
+                          }}
                           className={`min-h-[56px] rounded-xl border p-3.5 text-left transition active:scale-[0.99] ${
                             selected
                               ? 'border-emerald-500 bg-emerald-50/70 ring-2 ring-emerald-500/20 dark:border-emerald-500/60 dark:bg-emerald-500/15'
@@ -784,6 +861,104 @@ export default function CreateSubtournamentModal({
                       </div>
                     </div>
                   )}
+
+                  {format === 'double_elimination' && (
+                    <div className="mt-3 rounded-xl border border-amber-200/80 bg-amber-50/70 p-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/12 dark:text-amber-200">
+                      <p className="font-bold">Doble Eliminación (Upper + Lower Bracket)</p>
+                      <p className="mt-0.5 text-[11px] opacity-90">
+                        Quien pierde en la llave superior baja automáticamente a la llave de perdedores (Lower Bracket). Solo queda eliminado tras 2 derrotas.
+                      </p>
+                    </div>
+                  )}
+
+                  {format === 'swiss' && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/45">
+                      <div>
+                        <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+                          Cantidad de rondas suizas
+                        </span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Cada ronda enfrenta rivales con puntaje similar sin repetir cruces.
+                        </span>
+                      </div>
+                      <input
+                        type="number"
+                        min={1}
+                        max={12}
+                        value={swissRounds}
+                        onChange={(e) => setSwissRounds(e.target.value)}
+                        className="h-[42px] w-20 rounded-xl border border-slate-200 bg-white px-2 text-center font-mono text-sm font-black text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                      />
+                    </div>
+                  )}
+
+                  {format === 'americano' && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/45">
+                      <div>
+                        <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+                          Rondas de parejas rotativas (2v2)
+                        </span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Ideal para pádel o tenis (mín. 4 jugadores). Cada uno suma sus puntos de forma individual.
+                        </span>
+                      </div>
+                      <input
+                        type="number"
+                        min={1}
+                        max={15}
+                        value={americanoRoundsCount}
+                        onChange={(e) => setAmericanoRoundsCount(e.target.value)}
+                        className="h-[42px] w-20 rounded-xl border border-slate-200 bg-white px-2 text-center font-mono text-sm font-black text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                      />
+                    </div>
+                  )}
+
+                  {format === 'free_for_all' && (
+                    <div className="mt-3 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-950/45">
+                      <div>
+                        <span className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-200">
+                          Criterio de ranking
+                        </span>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setFfaSortOrder('desc')}
+                            className={`min-h-[38px] rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
+                              ffaSortOrder === 'desc'
+                                ? 'border-emerald-500 bg-emerald-600 text-white'
+                                : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                            }`}
+                          >
+                            Mayor puntaje
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setFfaSortOrder('asc')}
+                            className={`min-h-[38px] rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
+                              ffaSortOrder === 'asc'
+                                ? 'border-emerald-500 bg-emerald-600 text-white'
+                                : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                            }`}
+                          >
+                            Menor tiempo
+                          </button>
+                        </div>
+                      </div>
+                      <div>
+                        <span className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-200">
+                          Unidad (pts, seg, kg...)
+                        </span>
+                        <input
+                          type="text"
+                          maxLength={12}
+                          value={ffaUnit}
+                          onChange={(e) => setFfaUnit(e.target.value)}
+                          placeholder="pts"
+                          className="min-h-[38px] w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm font-bold text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -910,8 +1085,9 @@ export default function CreateSubtournamentModal({
 
                   <button
                     type="button"
+                    disabled={format === 'americano' || format === 'free_for_all'}
                     onClick={() => setIsTeamBased(true)}
-                    className={`flex min-h-[46px] items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-bold transition active:scale-[0.99] ${
+                    className={`flex min-h-[46px] items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-bold transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 ${
                       isTeamBased
                         ? 'border-emerald-500 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-500/20 dark:border-emerald-500/60 dark:bg-emerald-500/15 dark:text-emerald-200'
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-300'

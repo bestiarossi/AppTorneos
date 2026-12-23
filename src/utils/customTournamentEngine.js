@@ -1,4 +1,12 @@
 import {
+  computeAmericanoStandings,
+  computeDoubleEliminationStandings,
+  computeFreeForAllStandings,
+  computeSwissStandings,
+  generateDoubleEliminationMatches,
+  generateSwissNextRoundMatches,
+} from './extendedFormatsEngine';
+import {
   computeGroupStageStandings,
   computeKnockoutSummary,
   computeLastStandingStandings,
@@ -40,12 +48,40 @@ export const SUBTOURNAMENT_FORMATS = {
     description: 'Llaves directas con avance automático hasta la final.',
     badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
   },
+  double_elimination: {
+    value: 'double_elimination',
+    label: 'Doble Eliminación',
+    description: 'Llave de Ganadores y Perdedores hasta la Gran Final.',
+    badgeClass:
+      'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-500/35',
+  },
   group_stage: {
     value: 'group_stage',
     label: 'Grupos + Eliminación',
     description: 'Fase de grupos configurable hacia llaves de eliminación final.',
     badgeClass:
       'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-500/15 dark:text-cyan-300 dark:border-cyan-500/35',
+  },
+  swiss: {
+    value: 'swiss',
+    label: 'Sistema Suizo',
+    description: 'Rondas dinámicas cruzando jugadores con puntaje parecido.',
+    badgeClass:
+      'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/35',
+  },
+  americano: {
+    value: 'americano',
+    label: 'Americano (Parejas)',
+    description: 'Rotación automática de parejas 2 vs 2 con tabla individual.',
+    badgeClass:
+      'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35',
+  },
+  free_for_all: {
+    value: 'free_for_all',
+    label: 'Puntaje Directo / Tiempo',
+    description: 'Carga directa de puntos o tiempos por ronda (bowling, karting...).',
+    badgeClass:
+      'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/35',
   },
   last_standing: {
     value: 'last_standing',
@@ -63,10 +99,11 @@ export const SUBTOURNAMENT_FORMATS = {
 
 export const SUBTOURNAMENT_FORMAT_LIST = Object.values(SUBTOURNAMENT_FORMATS);
 
-export function getSubtournamentFormatMeta(format) {
+export function getSubtournamentFormatMeta(format, config = null) {
+  const effective = config?.format_mode || format;
   return (
-    SUBTOURNAMENT_FORMATS[format] || {
-      value: format,
+    SUBTOURNAMENT_FORMATS[effective] || {
+      value: effective,
       label: 'Personalizado',
       description: '',
       badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
@@ -177,12 +214,17 @@ export function generateSubtournamentMatches(subtournament, entries) {
     config: subtournament.config || {},
   };
 
+  const effectiveFormat = subtournament.config?.format_mode || subtournament.format;
   let rawMatches = [];
-  if (subtournament.format === 'league') {
+  if (effectiveFormat === 'double_elimination') {
+    rawMatches = generateDoubleEliminationMatches(pseudoTournament, adaptedEntries);
+  } else if (effectiveFormat === 'swiss') {
+    rawMatches = generateSwissNextRoundMatches(pseudoTournament, adaptedEntries, []);
+  } else if (effectiveFormat === 'league') {
     rawMatches = generateLeagueMatches(pseudoTournament, adaptedEntries);
-  } else if (subtournament.format === 'knockout') {
+  } else if (effectiveFormat === 'knockout') {
     rawMatches = generateKnockoutMatches(pseudoTournament, adaptedEntries);
-  } else if (subtournament.format === 'group_stage') {
+  } else if (effectiveFormat === 'group_stage') {
     rawMatches = generateGroupStageMatches(
       pseudoTournament,
       adaptedEntries,
@@ -232,8 +274,69 @@ export function computeSuggestedSubtournamentRanks(
   const pointsScale = Array.isArray(subtournament.points_scale)
     ? subtournament.points_scale
     : [];
+  const effectiveFormat = subtournament.config?.format_mode || subtournament.format;
 
-  if (subtournament.format === 'league') {
+  if (effectiveFormat === 'double_elimination') {
+    const rows = computeDoubleEliminationStandings(adaptedEntries, adaptedMatches);
+    return rows.map((row, index) => {
+      const rank = row.rank || index + 1;
+      return {
+        entry: row.participant,
+        rank,
+        points: getPointsForRank(pointsScale, rank),
+        detail: row.statusLabel,
+      };
+    });
+  }
+
+  if (effectiveFormat === 'swiss') {
+    const rows = computeSwissStandings(adaptedEntries, adaptedMatches);
+    return rows.map((row, index) => {
+      const rank = index + 1;
+      return {
+        entry: row.participant,
+        rank,
+        points: getPointsForRank(pointsScale, rank),
+        detail: `${row.points} pts · BH ${row.buchholz}`,
+      };
+    });
+  }
+
+  if (effectiveFormat === 'americano') {
+    const rows = computeAmericanoStandings(
+      adaptedEntries,
+      subtournament.config?.americano_rounds || []
+    );
+    return rows.map((row, index) => {
+      const rank = index + 1;
+      return {
+        entry: row.participant,
+        rank,
+        points: getPointsForRank(pointsScale, rank),
+        detail: `${row.points} pts · Diff ${row.diff >= 0 ? `+${row.diff}` : row.diff}`,
+      };
+    });
+  }
+
+  if (effectiveFormat === 'free_for_all') {
+    const rows = computeFreeForAllStandings(
+      adaptedEntries,
+      subtournament.config?.ffa_rounds || [],
+      subtournament.config?.ffa_sort_order || 'desc'
+    );
+    const unit = subtournament.config?.ffa_unit || 'pts';
+    return rows.map((row, index) => {
+      const rank = index + 1;
+      return {
+        entry: row.participant,
+        rank,
+        points: getPointsForRank(pointsScale, rank),
+        detail: `${row.total} ${unit} (${row.roundsPlayed} rondas)`,
+      };
+    });
+  }
+
+  if (effectiveFormat === 'league') {
     const rows = computeLeagueStandings(adaptedEntries, adaptedMatches);
     return rows.map((row, index) => {
       const rank = index + 1;
