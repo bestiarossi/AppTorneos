@@ -161,12 +161,12 @@ export default function MobileInstallGate({
   const iosShareHint = device.isIosChrome
     ? 'Tocá el ícono Compartir arriba a la izquierda en Chrome.'
     : device.isIosSafari
-    ? 'Tocá el botón Compartir en la barra inferior de Safari.'
+    ? 'Tocá los 3 puntitos (⋯) abajo a la derecha en Safari y luego Compartir.'
     : 'Tocá el botón Compartir en la barra de tu navegador.';
 
   const iosStepTwo = device.isIosChrome
     ? 'Tocá "Ver más", bajá y tocá "Agregar a la pantalla de inicio".'
-    : 'Bajá y tocá "Agregar a inicio".';
+    : 'Tocá "Ver más", bajá y tocá "Agregar a inicio".';
 
   return (
     <div className="relative flex min-h-[100dvh] w-full flex-col justify-between overflow-x-hidden px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
