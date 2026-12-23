@@ -159,14 +159,14 @@ export default function MobileInstallGate({
   }
 
   const iosShareHint = device.isIosChrome
-    ? 'Tocá el ícono Compartir en la barra superior de Chrome (arriba a la izquierda o derecha).'
+    ? 'Tocá el ícono Compartir arriba a la izquierda en Chrome.'
     : device.isIosSafari
     ? 'Tocá el botón Compartir en la barra inferior de Safari.'
     : 'Tocá el botón Compartir en la barra de tu navegador.';
 
-  const iosAddLabel = device.isIosChrome
-    ? '"Agregar a la pantalla principal"'
-    : '"Agregar a inicio"';
+  const iosStepTwo = device.isIosChrome
+    ? 'Tocá "Ver más", bajá y tocá "Agregar a la pantalla de inicio".'
+    : 'Bajá y tocá "Agregar a inicio".';
 
   return (
     <div className="relative flex min-h-[100dvh] w-full flex-col justify-between overflow-x-hidden px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
@@ -333,7 +333,7 @@ export default function MobileInstallGate({
                             <PlusSquare className="h-4 w-4" />
                           </span>
                           <span className="text-xs leading-snug">
-                            2. Bajá y tocá <strong>{iosAddLabel}</strong>.
+                            2. {iosStepTwo}
                           </span>
                         </li>
                         <li className="flex items-center gap-3 rounded-2xl bg-slate-50 px-3 py-2.5 dark:bg-white/[0.04] classic:bg-[#184234]/[0.06]">

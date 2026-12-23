@@ -330,13 +330,13 @@ export default function Navbar({
                       </span>
                       <span>
                         {isIosChrome
-                          ? 'En la barra superior de Chrome, tocá el botón '
+                          ? 'Tocá el botón '
                           : 'En la barra de tu navegador, tocá el botón '}
                         <strong className="inline-flex items-center gap-1 font-bold text-slate-900 dark:text-white classic:text-[#1E4638]">
                           <Share className="h-3.5 w-3.5 text-sky-500 dark:text-[#2563EB] classic:text-[#D46F4D]" />
                           Compartir
                         </strong>
-                        .
+                        {isIosChrome ? ' arriba a la izquierda en Chrome.' : '.'}
                       </span>
                     </li>
                     <li className="flex items-start gap-2.5">
@@ -344,11 +344,27 @@ export default function Navbar({
                         2
                       </span>
                       <span>
-                        Desliza hacia abajo y selecciona{' '}
-                        <strong className="font-bold text-slate-900 dark:text-white classic:text-[#1E4638]">
-                          &quot;Agregar a inicio&quot;
-                        </strong>
-                        .
+                        {isIosChrome ? (
+                          <>
+                            Tocá{' '}
+                            <strong className="font-bold text-slate-900 dark:text-white classic:text-[#1E4638]">
+                              &quot;Ver más&quot;
+                            </strong>
+                            , bajá y tocá{' '}
+                            <strong className="font-bold text-slate-900 dark:text-white classic:text-[#1E4638]">
+                              &quot;Agregar a la pantalla de inicio&quot;
+                            </strong>
+                            .
+                          </>
+                        ) : (
+                          <>
+                            Desliza hacia abajo y selecciona{' '}
+                            <strong className="font-bold text-slate-900 dark:text-white classic:text-[#1E4638]">
+                              &quot;Agregar a inicio&quot;
+                            </strong>
+                            .
+                          </>
+                        )}
                       </span>
                     </li>
                     <li className="flex items-start gap-2.5">
