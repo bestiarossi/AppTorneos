@@ -25,6 +25,53 @@ import CreateTournamentModal from './CreateTournamentModal';
 import { DashboardSkeleton } from './Skeletons';
 import { useToast } from './ToastProvider';
 
+/**
+ * Logo deportivo genérico con animación de entrada + movimiento sutil continuo según disciplina
+ */
+function AnimatedSportLogo({ sportId, emoji, sizeClass, hasCover = false, idx = 0 }) {
+  const idleAnim =
+    sportId === 'football' || sportId === 'basketball'
+      ? { y: [0, -5, 0], rotate: [0, 12, 0] }
+      : sportId === 'padel' || sportId === 'pingpong' || sportId === 'tennis'
+      ? { rotate: [-8, 10, -8], scale: [1, 1.07, 1] }
+      : sportId === 'gaming' || sportId === 'fifa'
+      ? { rotate: [-5, 5, -5], y: [0, -3, 0] }
+      : sportId === 'cards' || sportId === 'truco'
+      ? { rotate: [-6, 6, -6], scale: [1, 1.06, 1] }
+      : { y: [0, -4, 0], scale: [1, 1.06, 1] };
+
+  return (
+    <motion.div
+      initial={{ scale: 0.4, rotate: -22, opacity: 0 }}
+      animate={{ scale: 1, rotate: 0, opacity: 1 }}
+      transition={{
+        type: 'spring',
+        stiffness: 360,
+        damping: 18,
+        delay: Math.min(0.08 + idx * 0.06, 0.32),
+      }}
+      className={`relative flex shrink-0 items-center justify-center rounded-2xl transition-transform duration-300 group-hover:scale-110 ${sizeClass} ${
+        hasCover
+          ? 'border border-white/25 bg-white/15 backdrop-blur-md shadow-lg'
+          : 'bg-slate-100/90 dark:bg-white/[0.08] classic:bg-[#F1EADF]'
+      }`}
+    >
+      <motion.span
+        aria-hidden="true"
+        animate={idleAnim}
+        transition={{
+          duration: 3.2 + (idx % 3) * 0.6,
+          repeat: Infinity,
+          ease: 'easeInOut',
+        }}
+        className="inline-block select-none"
+      >
+        {emoji}
+      </motion.span>
+    </motion.div>
+  );
+}
+
 export default function Dashboard({
   user,
   refreshTrigger = 0,
@@ -150,32 +197,26 @@ export default function Dashboard({
   }
 
   const count = memberships.length;
-  const gridColsClass =
-    count === 1
-      ? 'grid-cols-1'
-      : count === 2
-      ? 'grid-cols-1 md:grid-cols-2'
-      : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3';
 
   return (
-    <main className="mx-auto max-w-5xl px-3 py-6 sm:px-6 sm:py-8">
+    <main className="mx-auto flex min-h-[calc(100dvh-4.25rem)] max-w-5xl flex-col px-3 pt-4 pb-5 sm:px-6 sm:pt-6 sm:pb-6">
       {/* Header atlético */}
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="mb-0.5 text-[11px] font-bold tracking-wider text-emerald-600 uppercase dark:text-[#CCFF00] classic:text-[#C85A38]">
+      <div className="mb-4 flex shrink-0 flex-row items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[10px] font-bold tracking-wider text-emerald-600 uppercase dark:text-[#CCFF00] classic:text-[#C85A38]">
             Hub de Competencias
           </p>
-          <h1 className="text-2xl font-black tracking-tight text-slate-900 uppercase sm:text-3xl dark:text-white classic:text-[#132E25]">
+          <h1 className="truncate text-2xl font-black tracking-tight text-slate-900 uppercase sm:text-3xl dark:text-white classic:text-[#132E25]">
             Mis Torneos
           </h1>
         </div>
 
         <motion.button
-          whileTap={{ scale: 0.97 }}
+          whileTap={{ scale: 0.96 }}
           whileHover={{ scale: 1.02 }}
           type="button"
           onClick={() => setIsCreateModalOpen(true)}
-          className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 py-2 text-xs font-extrabold tracking-wider text-white uppercase shadow-md shadow-emerald-600/20 transition hover:from-emerald-500 hover:to-teal-500 dark:bg-[#CCFF00] dark:bg-none dark:text-[#0B0E14] dark:shadow-[0_0_24px_-6px_rgba(204,255,0,0.45)] dark:hover:bg-[#d9ff33] classic:bg-[#C85A38] classic:bg-none classic:text-white classic:shadow-sm classic:hover:bg-[#b54e2e]"
+          className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2 text-xs font-extrabold tracking-wider text-white uppercase shadow-md shadow-emerald-600/20 transition hover:from-emerald-500 hover:to-teal-500 dark:bg-[#CCFF00] dark:bg-none dark:text-[#0B0E14] dark:shadow-[0_0_24px_-6px_rgba(204,255,0,0.45)] dark:hover:bg-[#d9ff33] classic:bg-[#C85A38] classic:bg-none classic:text-white classic:shadow-sm classic:hover:bg-[#b54e2e]"
         >
           <Plus className="h-4 w-4 stroke-[2.5]" />
           <span>Crear Torneo</span>
@@ -183,7 +224,7 @@ export default function Dashboard({
       </div>
 
       {fetchError && (
-        <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200">
+        <div className="mb-4 flex shrink-0 items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200">
           <div className="flex items-center gap-2.5">
             <AlertCircle className="h-5 w-5 shrink-0" />
             <span>{fetchError}</span>
@@ -198,14 +239,20 @@ export default function Dashboard({
         </div>
       )}
 
-      {/* Lista full-width moderna de Torneos (sin tarjetas) */}
+      {/* Lista full-width y full-height dinámica (ocupa 100% del alto disponible sin espacios muertos) */}
       {loading ? (
-        <DashboardSkeleton />
+        <div className="flex-1">
+          <DashboardSkeleton />
+        </div>
       ) : memberships.length === 0 ? (
-        <div className="border-y border-dashed border-slate-200 px-4 py-14 text-center dark:border-white/10 classic:border-[#184234]/20">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-white/5 dark:text-[#CCFF00] classic:bg-[#F1EADF] classic:text-[#184234]">
-            <Trophy className="h-7 w-7" />
-          </div>
+        <div className="flex flex-1 flex-col items-center justify-center border-y border-dashed border-slate-200 px-4 py-12 text-center dark:border-white/10 classic:border-[#184234]/20">
+          <motion.div
+            animate={{ y: [0, -6, 0], rotate: [0, -5, 5, 0] }}
+            transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
+            className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-white/5 dark:text-[#CCFF00] classic:bg-[#F1EADF] classic:text-[#184234]"
+          >
+            <Trophy className="h-8 w-8" />
+          </motion.div>
           <h3 className="text-base font-extrabold tracking-tight text-slate-900 uppercase dark:text-white classic:text-[#132E25]">
             Todavía no participas en ningún torneo
           </h3>
@@ -224,7 +271,7 @@ export default function Dashboard({
           </motion.button>
         </div>
       ) : (
-        <div className="-mx-3 divide-y divide-slate-200/80 border-y border-slate-200/80 sm:mx-0 dark:divide-white/[0.07] dark:border-white/[0.08] classic:divide-[#184234]/12 classic:border-[#184234]/15">
+        <div className="-mx-3 flex flex-1 flex-col divide-y divide-slate-200/80 border-y border-slate-200/80 sm:mx-0 dark:divide-white/[0.08] dark:border-white/[0.08] classic:divide-[#184234]/15 classic:border-[#184234]/15">
           {memberships.map((membership, idx) => {
             const { tournament, role } = membership;
             const formatMeta = getFormatMeta(tournament.format);
@@ -237,80 +284,169 @@ export default function Dashboard({
             const participantCount =
               tournament.tournament_participants?.[0]?.count ?? 0;
             const isLiveDraw = Boolean(tournament.config?.live_draw?.active);
+            const coverUrl = tournament.config?.cover_url || null;
+
+            const isHero = count === 1;
+            const isLarge = count === 2;
+
+            const logoSizeClass = isHero
+              ? 'h-16 w-16 text-4xl sm:h-20 sm:w-20 sm:text-5xl'
+              : isLarge
+              ? 'h-14 w-14 text-3xl sm:h-16 sm:w-16 sm:text-4xl'
+              : 'h-12 w-12 text-2xl sm:h-14 sm:w-14 sm:text-3xl';
 
             return (
               <motion.button
                 key={tournament.id}
                 type="button"
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
                 transition={{
                   type: 'spring',
-                  stiffness: 360,
-                  damping: 28,
-                  delay: Math.min(idx * 0.045, 0.28),
+                  stiffness: 320,
+                  damping: 26,
+                  delay: Math.min(idx * 0.06, 0.3),
                 }}
                 whileTap={{ scale: 0.992 }}
                 onClick={() => onSelectTournament(tournament.id)}
-                className="group relative flex w-full items-center justify-between gap-3 overflow-hidden bg-white/60 px-4 py-4 text-left transition-colors hover:bg-white sm:px-5 sm:py-5 dark:bg-white/[0.02] dark:hover:bg-white/[0.05] classic:bg-white/65 classic:hover:bg-white/95"
+                className={`group relative flex min-h-[116px] w-full flex-1 items-center justify-between gap-4 overflow-hidden px-4 py-5 text-left transition-colors sm:min-h-[132px] sm:px-6 ${
+                  coverUrl
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-white/65 hover:bg-white dark:bg-white/[0.025] dark:hover:bg-white/[0.055] classic:bg-white/70 classic:hover:bg-white/95'
+                }`}
               >
-                {/* Franja vertical temática a la izquierda */}
+                {/* Imagen de portada integrada en toda la banda (si existe) */}
+                {coverUrl ? (
+                  <>
+                    <img
+                      src={coverUrl}
+                      alt=""
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                    />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-950/88 via-slate-950/60 to-slate-950/30 transition-opacity duration-300 group-hover:from-slate-950/80" />
+                  </>
+                ) : (
+                  <>
+                    {/* Gradiente temático sutil sin portada */}
+                    <div
+                      className={`pointer-events-none absolute inset-0 bg-gradient-to-br opacity-55 transition-opacity duration-300 group-hover:opacity-95 ${sportTheme.heroGradient} classic:opacity-35`}
+                    />
+                    {/* Marca de agua gigante con flotación continua */}
+                    <motion.span
+                      aria-hidden="true"
+                      animate={{
+                        y: [0, -8, 0],
+                        rotate: [0, -5, 0],
+                      }}
+                      transition={{
+                        duration: 5.5 + (idx % 3) * 1.1,
+                        repeat: Infinity,
+                        ease: 'easeInOut',
+                      }}
+                      className={`pointer-events-none absolute right-6 opacity-[0.09] select-none dark:opacity-[0.08] classic:opacity-[0.11] ${
+                        isHero
+                          ? 'text-[10rem] sm:text-[13rem]'
+                          : isLarge
+                          ? 'text-8xl sm:text-9xl'
+                          : 'text-7xl'
+                      }`}
+                    >
+                      {sportTheme.emoji}
+                    </motion.span>
+                  </>
+                )}
+
+                {/* Franja lateral temática */}
                 <span
                   aria-hidden="true"
-                  className={`absolute inset-y-0 left-0 w-1 bg-gradient-to-b transition-all duration-200 group-hover:w-1.5 ${sportTheme.cardRibbon}`}
+                  className={`absolute inset-y-0 left-0 z-10 w-1.5 bg-gradient-to-b transition-all duration-200 group-hover:w-2 ${sportTheme.cardRibbon}`}
                 />
 
-                <div className="flex min-w-0 flex-1 items-center gap-3.5 pl-1 sm:gap-4">
-                  {/* Emblema deportivo */}
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-slate-100/90 text-2xl transition-transform duration-200 group-hover:scale-110 group-hover:-rotate-6 sm:h-14 sm:w-14 sm:text-3xl dark:bg-white/[0.06] classic:bg-[#F1EADF]">
-                    {sportTheme.emoji}
-                  </div>
+                {/* Contenido principal */}
+                <div className="relative z-10 flex min-w-0 flex-1 items-center gap-3.5 pl-1.5 sm:gap-5">
+                  <AnimatedSportLogo
+                    sportId={sportTheme.id}
+                    emoji={sportTheme.emoji}
+                    sizeClass={logoSizeClass}
+                    hasCover={Boolean(coverUrl)}
+                    idx={idx}
+                  />
 
                   <div className="min-w-0 flex-1">
-                    <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                    <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold tracking-wide uppercase ${formatMeta.badgeClass}`}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide uppercase ${
+                          coverUrl
+                            ? 'border-white/25 bg-white/15 text-white backdrop-blur-xs'
+                            : formatMeta.badgeClass
+                        }`}
                       >
                         {formatMeta.label}
                       </span>
 
                       <span
-                        className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${roleMeta.badgeClass}`}
+                        className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          coverUrl
+                            ? 'border-white/20 bg-black/30 text-white/90 backdrop-blur-xs'
+                            : roleMeta.badgeClass
+                        }`}
                       >
                         {renderRoleIcon(role)}
                         <span>{roleMeta.label}</span>
                       </span>
 
                       {isLiveDraw && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-black tracking-wider text-rose-600 uppercase dark:bg-[#CCFF00]/20 dark:text-[#CCFF00]">
-                          <span className="h-1.5 w-1.5 animate-ping rounded-full bg-current" />
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-black tracking-wider text-white uppercase shadow-sm">
+                          <span className="h-1.5 w-1.5 animate-ping rounded-full bg-white" />
                           <span>En vivo</span>
                         </span>
                       )}
                     </div>
 
-                    <h3 className="truncate text-lg font-black tracking-tight text-slate-900 uppercase transition-colors group-hover:text-emerald-700 sm:text-xl dark:text-white dark:group-hover:text-[#CCFF00] classic:text-[#132E25] classic:group-hover:text-[#C85A38]">
+                    <h3
+                      className={`line-clamp-2 leading-[1.08] font-black tracking-tight uppercase transition-colors ${
+                        isHero
+                          ? 'text-2xl sm:text-4xl'
+                          : isLarge
+                          ? 'text-xl sm:text-3xl'
+                          : 'text-lg sm:text-2xl'
+                      } ${
+                        coverUrl
+                          ? 'text-white drop-shadow-sm group-hover:text-emerald-300 dark:group-hover:text-[#CCFF00]'
+                          : 'text-slate-900 group-hover:text-emerald-700 dark:text-white dark:group-hover:text-[#CCFF00] classic:text-[#132E25] classic:group-hover:text-[#C85A38]'
+                      }`}
+                    >
                       {tournament.name}
                     </h3>
 
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 tabular-nums dark:text-slate-400 classic:text-[#425E53]">
-                      <span className="inline-flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-300 classic:text-[#132E25]">
-                        <Users className="h-3.5 w-3.5 text-slate-400 classic:text-[#C85A38]" />
+                    <div
+                      className={`mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs tabular-nums ${
+                        coverUrl
+                          ? 'text-white/80'
+                          : 'text-slate-500 dark:text-slate-400 classic:text-[#425E53]'
+                      }`}
+                    >
+                      <span
+                        className={`inline-flex items-center gap-1 font-bold ${
+                          coverUrl
+                            ? 'text-white'
+                            : 'text-slate-700 dark:text-slate-200 classic:text-[#132E25]'
+                        }`}
+                      >
+                        <Users className="h-3.5 w-3.5 opacity-80" />
                         {participantCount}{' '}
                         {participantCount === 1 ? 'jugador' : 'jugadores'}
                       </span>
 
-                      {configItems.slice(0, 2).map((item, cIdx) => (
-                        <span
-                          key={cIdx}
-                          className="hidden text-[11px] font-medium text-slate-500 sm:inline dark:text-slate-400"
-                        >
+                      {configItems.slice(0, isHero ? 3 : 2).map((item, cIdx) => (
+                        <span key={cIdx} className="hidden text-[11px] font-semibold sm:inline">
                           · {item}
                         </span>
                       ))}
 
                       {tournament.created_at && (
-                        <span className="text-[11px] text-slate-400 dark:text-slate-500 classic:text-[#5E796F]">
+                        <span className="text-[11px] opacity-75">
                           · {formatShortDate(tournament.created_at)}
                         </span>
                       )}
@@ -318,11 +454,17 @@ export default function Dashboard({
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1 text-emerald-600 dark:text-[#CCFF00] classic:text-[#C85A38]">
+                <div
+                  className={`relative z-10 flex shrink-0 items-center gap-1 ${
+                    coverUrl
+                      ? 'text-white'
+                      : 'text-emerald-600 dark:text-[#CCFF00] classic:text-[#C85A38]'
+                  }`}
+                >
                   <span className="hidden text-xs font-extrabold tracking-wider uppercase sm:inline">
                     Entrar
                   </span>
-                  <ChevronRight className="h-5 w-5 transition-transform duration-200 group-hover:translate-x-1" />
+                  <ChevronRight className="h-5 w-5 transition-transform duration-200 group-hover:translate-x-1.5" />
                 </div>
               </motion.button>
             );
@@ -330,8 +472,8 @@ export default function Dashboard({
         </div>
       )}
 
-      {/* Sección plana de unión por código debajo de los torneos */}
-      <section className="mt-8 border-t border-slate-200/80 pt-6 dark:border-white/[0.08] classic:border-[#184234]/15">
+      {/* Sección plana fija al pie para unirse con código */}
+      <section className="mt-auto shrink-0 pt-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-600 dark:bg-[#CCFF00]/12 dark:text-[#CCFF00] classic:bg-[#C68B2C]/20 classic:text-[#7A4F0D]">

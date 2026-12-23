@@ -29,6 +29,93 @@ function canvasToBlob(canvas, mimeType, quality) {
 }
 
 /**
+ * Recorta y comprime una imagen cargada (HTMLImageElement) a WebP (o JPEG fallback)
+ * para ocupar el menor espacio posible.
+ */
+export async function compressCroppedImage(
+  imgElement,
+  { sx, sy, sw, sh, targetW, targetH, quality = 0.8 }
+) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(targetW));
+  canvas.height = Math.max(1, Math.round(targetH));
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Tu navegador no pudo procesar la imagen.');
+  }
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(
+    imgElement,
+    sx,
+    sy,
+    sw,
+    sh,
+    0,
+    0,
+    canvas.width,
+    canvas.height
+  );
+
+  let blob = await canvasToBlob(canvas, 'image/webp', quality);
+  let contentType = 'image/webp';
+  let ext = 'webp';
+
+  if (!blob || blob.type !== 'image/webp') {
+    blob = await canvasToBlob(canvas, 'image/jpeg', Math.min(0.84, quality + 0.04));
+    contentType = 'image/jpeg';
+    ext = 'jpg';
+  }
+
+  if (!blob) {
+    throw new Error('No se pudo comprimir la imagen.');
+  }
+
+  return {
+    blob,
+    contentType,
+    ext,
+    width: canvas.width,
+    height: canvas.height,
+    sizeBytes: blob.size,
+  };
+}
+
+/**
+ * Sube una portada de torneo ya recortada y comprimida al bucket `avatars`.
+ */
+export async function uploadTournamentCover(userId, fileOrBlob, ext = 'webp') {
+  if (!supabase || !userId) {
+    throw new Error('Sesión no disponible para subir la portada.');
+  }
+
+  const contentType =
+    fileOrBlob?.type || (ext === 'jpg' ? 'image/jpeg' : 'image/webp');
+  const safeExt = contentType === 'image/jpeg' ? 'jpg' : 'webp';
+  const path = `profiles/${userId}/cover_${Date.now()}.${safeExt}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from('avatars')
+    .upload(path, fileOrBlob, {
+      contentType,
+      cacheControl: '3600',
+      upsert: true,
+    });
+
+  if (uploadError) {
+    throw uploadError;
+  }
+
+  const { data } = supabase.storage.from('avatars').getPublicUrl(path);
+  return {
+    publicUrl: data.publicUrl,
+    sizeBytes: fileOrBlob?.size || 0,
+  };
+}
+
+/**
 - Redimensiona y recorta al centro (máx. 256x256px) en formato WebP (o JPEG fallback).
  */
 export async function compressAvatarImage(file, maxSize = MAX_DIMENSION) {

@@ -5,6 +5,7 @@ import {
   AlertCircle,
   Award,
   CheckCircle2,
+  Image as ImageIcon,
   Info,
   Loader2,
   Plus,
@@ -16,10 +17,12 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { uploadTournamentCover } from '../utils/avatarUpload';
 import { INDIVIDUAL_STATS_CATALOG } from '../utils/playerStatsUtils';
 import { validateGroupStageConfig } from '../utils/tournamentEngine';
 import { TOURNAMENT_FORMAT_LIST } from '../utils/tournamentFormats';
 import { TOURNAMENT_SPORT_LIST } from '../utils/tournamentThemes';
+import ImageCropperModal from './ImageCropperModal';
 import { useToast } from './ToastProvider';
 
 const MEETINGS_PRESETS = [
@@ -63,6 +66,13 @@ export default function CreateTournamentModal({
   const [participants, setParticipants] = useState([]);
   const [participantError, setParticipantError] = useState('');
 
+  // Portada personalizada del torneo (con recorte y compresión)
+  const [coverCropFile, setCoverCropFile] = useState(null);
+  const [coverBlob, setCoverBlob] = useState(null);
+  const [coverPreviewUrl, setCoverPreviewUrl] = useState(null);
+  const [coverInfo, setCoverInfo] = useState('');
+  const coverInputRef = useRef(null);
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -105,6 +115,13 @@ export default function CreateTournamentModal({
     setParticipantInput('');
     setParticipants([]);
     setParticipantError('');
+    setCoverCropFile(null);
+    setCoverBlob(null);
+    setCoverPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setCoverInfo('');
     setError('');
   }
 
@@ -277,6 +294,11 @@ export default function CreateTournamentModal({
     try {
       const config = buildConfig();
 
+      if (coverBlob) {
+        const uploaded = await uploadTournamentCover(userId, coverBlob);
+        config.cover_url = uploaded.publicUrl;
+      }
+
       const { data: createdTournament, error: tournamentError } = await supabase
         .from('tournaments')
         .insert({
@@ -406,6 +428,68 @@ export default function CreateTournamentModal({
                   placeholder="Ej: Copa Amigos 2026, Mundialito..."
                   className="w-full rounded-xl border border-slate-200/90 bg-white/90 px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 focus:outline-none sm:text-sm dark:border-slate-700/80 dark:bg-slate-950/70 dark:text-slate-100"
                 />
+              </div>
+
+              <div>
+                <span className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                  <ImageIcon className="h-3.5 w-3.5 text-emerald-500" />
+                  <span>Imagen de portada (opcional)</span>
+                </span>
+
+                <input
+                  ref={coverInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) setCoverCropFile(f);
+                  }}
+                  className="hidden"
+                />
+
+                {coverPreviewUrl ? (
+                  <div className="relative overflow-hidden rounded-2xl border border-slate-200 dark:border-white/10">
+                    <img
+                      src={coverPreviewUrl}
+                      alt="Portada del torneo"
+                      className="aspect-[16/7] w-full object-cover"
+                    />
+                    <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-slate-950/85 via-slate-950/45 to-transparent px-3 py-2 text-white">
+                      <span className="text-[11px] font-bold">{coverInfo}</span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => coverInputRef.current?.click()}
+                          className="rounded-lg bg-white/20 px-2.5 py-1 text-[11px] font-bold backdrop-blur-xs hover:bg-white/30"
+                        >
+                          Cambiar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
+                            setCoverPreviewUrl(null);
+                            setCoverBlob(null);
+                            setCoverInfo('');
+                          }}
+                          className="rounded-lg bg-rose-500/80 px-2.5 py-1 text-[11px] font-bold hover:bg-rose-600"
+                        >
+                          Quitar
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => coverInputRef.current?.click()}
+                    className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-3 text-xs font-bold text-slate-600 transition hover:border-emerald-400 hover:bg-emerald-50/40 hover:text-emerald-700 dark:border-white/15 dark:bg-white/[0.03] dark:text-slate-300 dark:hover:border-[#CCFF00]/50 dark:hover:text-[#CCFF00]"
+                  >
+                    <ImageIcon className="h-4 w-4" />
+                    <span>Subir imagen de portada (se recorta y comprime sola)</span>
+                  </button>
+                )}
               </div>
 
               <div>
@@ -1092,6 +1176,26 @@ export default function CreateTournamentModal({
           </motion.div>
         </motion.div>
       )}
+      <ImageCropperModal
+        isOpen={Boolean(coverCropFile)}
+        file={coverCropFile}
+        aspect={16 / 7}
+        shape="rect"
+        title="Recortar portada"
+        outputWidth={960}
+        onCancel={() => setCoverCropFile(null)}
+        onConfirm={(res) => {
+          setCoverCropFile(null);
+          setCoverBlob(res.blob);
+          const url = URL.createObjectURL(res.blob);
+          setCoverPreviewUrl((prev) => {
+            if (prev) URL.revokeObjectURL(prev);
+            return url;
+          });
+          const kb = Math.max(1, Math.round(res.sizeBytes / 1024));
+          setCoverInfo(`Portada lista (${res.width}×${res.height} · ${kb} KB)`);
+        }}
+      />
     </AnimatePresence>,
     document.body
   );

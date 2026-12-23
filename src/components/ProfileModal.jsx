@@ -18,9 +18,10 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { compressAvatarImage, uploadUserAvatar } from '../utils/avatarUpload';
+import { uploadUserAvatar } from '../utils/avatarUpload';
 import { fetchUserCareer } from '../utils/careerEngine';
 import Avatar from './Avatar';
+import ImageCropperModal from './ImageCropperModal';
 
 export default function ProfileModal({
   isOpen,
@@ -35,6 +36,7 @@ export default function ProfileModal({
   const [displayName, setDisplayName] = useState('');
   const [avatarUrl, setAvatarUrl] = useState(null);
   const [pendingFile, setPendingFile] = useState(null);
+  const [cropFile, setCropFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [compressionInfo, setCompressionInfo] = useState('');
 
@@ -81,30 +83,14 @@ export default function ProfileModal({
     };
   }, [previewUrl]);
 
-  async function handleFileChange(e) {
+  function handleFileChange(e) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
 
     setError('');
     setSuccess('');
-
-    try {
-      const compressed = await compressAvatarImage(file);
-      const nextPreview = URL.createObjectURL(compressed.blob);
-
-      setPreviewUrl((prev) => {
-        if (prev) URL.revokeObjectURL(prev);
-        return nextPreview;
-      });
-      setPendingFile(file);
-      const kb = Math.max(1, Math.round(compressed.sizeBytes / 1024));
-      setCompressionInfo(
-        `Optimizada (${compressed.width}×${compressed.height}px · ${kb} KB)`
-      );
-    } catch (err) {
-      setError(err?.message || 'No se pudo procesar la imagen.');
-    }
+    setCropFile(file);
   }
 
   function handleRemoveAvatar() {
@@ -516,6 +502,28 @@ export default function ProfileModal({
           </motion.div>
         </motion.div>
       )}
+      <ImageCropperModal
+        isOpen={Boolean(cropFile)}
+        file={cropFile}
+        aspect={1}
+        shape="circle"
+        title="Recortar foto de perfil"
+        outputWidth={256}
+        onCancel={() => setCropFile(null)}
+        onConfirm={(res) => {
+          setCropFile(null);
+          const nextPreview = URL.createObjectURL(res.blob);
+          setPreviewUrl((prev) => {
+            if (prev) URL.revokeObjectURL(prev);
+            return nextPreview;
+          });
+          setPendingFile(res.file);
+          const kb = Math.max(1, Math.round(res.sizeBytes / 1024));
+          setCompressionInfo(
+            `Optimizada (${res.width}×${res.height}px · ${kb} KB)`
+          );
+        }}
+      />
     </AnimatePresence>,
     document.body
   );

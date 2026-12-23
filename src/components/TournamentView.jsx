@@ -38,6 +38,7 @@ import { supabase } from '../lib/supabase';
 import {
   resolveParticipantAvatar,
   uploadParticipantAvatar,
+  uploadTournamentCover,
 } from '../utils/avatarUpload';
 import { computeTournamentBadges } from '../utils/badgesEngine';
 import { triggerChampionConfetti } from '../utils/confetti';
@@ -68,6 +69,7 @@ import Avatar from './Avatar';
 import CustomIndividualStatsTab from './CustomIndividualStatsTab';
 import CustomMatchdaysTab from './CustomMatchdaysTab';
 import CustomStandingsTab from './CustomStandingsTab';
+import ImageCropperModal from './ImageCropperModal';
 import LiveTeamDrawModal from './LiveTeamDrawModal';
 import MatchResultModal from './MatchResultModal';
 import PlayerBadges from './PlayerBadges';
@@ -154,6 +156,12 @@ export default function TournamentView({
   const [editingParticipantName, setEditingParticipantName] = useState('');
   const [savingParticipantId, setSavingParticipantId] = useState(null);
   const [uploadingAvatarId, setUploadingAvatarId] = useState(null);
+  const [participantCropState, setParticipantCropState] = useState(null); // { participantId, file }
+  const [coverCropFile, setCoverCropFile] = useState(null);
+  const [editCoverUrl, setEditCoverUrl] = useState(null);
+  const [editCoverBlob, setEditCoverBlob] = useState(null);
+  const [editCoverPreview, setEditCoverPreview] = useState(null);
+  const editCoverInputRef = useRef(null);
   const [removingParticipantId, setRemovingParticipantId] = useState(null);
   const [updatingRoleUserId, setUpdatingRoleUserId] = useState(null);
 
@@ -1410,14 +1418,23 @@ export default function TournamentView({
     participantAvatarInputRef.current?.click();
   }
 
-  async function handleParticipantAvatarFileChange(e) {
+  function handleParticipantAvatarFileChange(e) {
     const file = e.target.files?.[0];
     e.target.value = '';
     const participantId = participantAvatarTargetRef.current;
     participantAvatarTargetRef.current = null;
 
     if (!file || !participantId || !isAdmin || !tournament) return;
+    setParticipantActionError('');
+    setParticipantCropState({ participantId, file });
+  }
 
+  async function handleConfirmParticipantAvatarCrop(res) {
+    const target = participantCropState;
+    setParticipantCropState(null);
+    if (!target || !isAdmin || !tournament) return;
+
+    const { participantId } = target;
     setParticipantActionError('');
     setUploadingAvatarId(participantId);
 
@@ -1425,7 +1442,7 @@ export default function TournamentView({
       const { publicUrl } = await uploadParticipantAvatar(
         tournament.id,
         participantId,
-        file
+        res.file
       );
 
       const { data, error: updateError } = await supabase
@@ -1575,6 +1592,12 @@ export default function TournamentView({
     const cfg = tournament.config || {};
     setEditTournamentName(tournament.name);
     setEditSport(cfg.sport || 'general');
+    setEditCoverUrl(cfg.cover_url || null);
+    setEditCoverBlob(null);
+    setEditCoverPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
     setEditHomeAndAway(Boolean(cfg.home_and_away));
     setEditThirdPlace(Boolean(cfg.third_place));
     setEditRounds(cfg.rounds ? String(cfg.rounds) : '');
@@ -1631,11 +1654,22 @@ export default function TournamentView({
     setError('');
 
     try {
+      let finalCoverUrl = editCoverUrl;
+      if (editCoverBlob) {
+        const uploaded = await uploadTournamentCover(user.id, editCoverBlob);
+        finalCoverUrl = uploaded.publicUrl;
+      }
+
+      const finalConfig = {
+        ...nextConfig,
+        cover_url: finalCoverUrl || null,
+      };
+
       const { data, error: updateError } = await supabase
         .from('tournaments')
         .update({
           name: cleanName,
-          config: nextConfig,
+          config: finalConfig,
         })
         .eq('id', tournament.id)
         .select()
@@ -1892,6 +1926,62 @@ export default function TournamentView({
                   onChange={(e) => setEditTournamentName(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-base font-bold text-slate-900 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 focus:outline-none sm:text-sm dark:border-white/[0.08] dark:bg-[#0B0E14] dark:text-white dark:focus:border-[#CCFF00]"
                 />
+              </div>
+
+              <div>
+                <span className="mb-1.5 block text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400 classic:text-[#315E4E]">
+                  Portada del torneo
+                </span>
+                <input
+                  ref={editCoverInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) setCoverCropFile(f);
+                  }}
+                  className="hidden"
+                />
+                {editCoverPreview || editCoverUrl ? (
+                  <div className="relative overflow-hidden rounded-xl border border-slate-200 dark:border-white/10">
+                    <img
+                      src={editCoverPreview || editCoverUrl}
+                      alt="Portada"
+                      className="aspect-[16/7] w-full object-cover"
+                    />
+                    <div className="absolute right-2 bottom-2 flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => editCoverInputRef.current?.click()}
+                        className="rounded-lg bg-slate-950/70 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-xs hover:bg-slate-950/90"
+                      >
+                        Cambiar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (editCoverPreview) URL.revokeObjectURL(editCoverPreview);
+                          setEditCoverPreview(null);
+                          setEditCoverBlob(null);
+                          setEditCoverUrl(null);
+                        }}
+                        className="rounded-lg bg-rose-600/85 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-600"
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => editCoverInputRef.current?.click()}
+                    className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white/70 px-3 py-2 text-xs font-bold text-slate-600 hover:border-emerald-400 dark:border-white/15 dark:bg-white/5 dark:text-slate-300"
+                  >
+                    <Camera className="h-4 w-4" />
+                    <span>Agregar imagen de portada</span>
+                  </button>
+                )}
               </div>
 
               <div>
@@ -2997,6 +3087,38 @@ export default function TournamentView({
             onChanged={refreshCustomDataSilently}
           />
         )}
+
+        {/* Recortador interactivo para foto de participante */}
+        <ImageCropperModal
+          isOpen={Boolean(participantCropState)}
+          file={participantCropState?.file || null}
+          aspect={1}
+          shape="circle"
+          title="Recortar foto del jugador"
+          outputWidth={256}
+          onCancel={() => setParticipantCropState(null)}
+          onConfirm={handleConfirmParticipantAvatarCrop}
+        />
+
+        {/* Recortador interactivo para portada del torneo */}
+        <ImageCropperModal
+          isOpen={Boolean(coverCropFile)}
+          file={coverCropFile}
+          aspect={16 / 7}
+          shape="rect"
+          title="Recortar portada del torneo"
+          outputWidth={960}
+          onCancel={() => setCoverCropFile(null)}
+          onConfirm={(res) => {
+            setCoverCropFile(null);
+            setEditCoverBlob(res.blob);
+            const url = URL.createObjectURL(res.blob);
+            setEditCoverPreview((prev) => {
+              if (prev) URL.revokeObjectURL(prev);
+              return url;
+            });
+          }}
+        />
       </main>
 
       {typeof document !== 'undefined' &&
